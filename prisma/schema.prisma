@@ -1,0 +1,291 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id                  String         @id
+  name                String
+  email               String
+  emailVerified       Boolean        @default(false)
+  image               String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  phoneNumber         String?
+  phoneNumberVerified Boolean?
+  role                String?
+  banned              Boolean?       @default(false)
+  banReason           String?
+  banExpires          DateTime?
+  accounts            Account[]
+  // RPay relations. If the Better Auth CLI regenerates this model, keep everything down to @@unique.
+  wallet              Wallet?
+  ledgerEntries       LedgerEntry[]  @relation("LedgerOwner")
+  ledgerActions       LedgerEntry[]  @relation("LedgerActor")
+  deposits            Deposit[]      @relation("DepositOwner")
+  depositsReviewed    Deposit[]      @relation("DepositReviewer")
+  ratesCreated        Rate[]
+  notifications       Notification[]
+  auditActions        AuditLog[]
+  withdrawals         Withdrawal[]   @relation("WithdrawalOwner")
+  withdrawalsClaimed  Withdrawal[]   @relation("WithdrawalClaimer")
+  withdrawalsApproved Withdrawal[]   @relation("WithdrawalApprover")
+  withdrawalsRejected Withdrawal[]   @relation("WithdrawalRejecter")
+  payoutMethods       PayoutMethod[]
+
+  @@unique([email])
+  @@unique([phoneNumber])
+  @@map("user")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+// ── Wallet (docs/modules/wallet.md) ──────────────────────────────────────────
+// Raw-SQL extras live in the wallet migration: CHECK (balances >= 0) and the
+// trigger that makes ledger_entry append-only. Prisma doesn't model either.
+
+enum LedgerKind {
+  DEPOSIT_CREDIT
+  WITHDRAWAL_LOCK
+  WITHDRAWAL_UNLOCK
+  WITHDRAWAL_DEBIT
+  ADJUSTMENT // reserved for admin corrections (phase 6); no operation uses it yet
+}
+
+model Wallet {
+  userId      String   @id
+  user        User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  availableRp BigInt   @default(0)
+  lockedRp    BigInt   @default(0)
+  createdAt   DateTime @default(now())
+  // DB default too: the repo writes this table with raw SQL, which Prisma's @updatedAt doesn't see.
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@map("wallet")
+}
+
+model LedgerEntry {
+  id             String     @id @default(cuid())
+  userId         String
+  user           User       @relation("LedgerOwner", fields: [userId], references: [id], onDelete: Restrict)
+  kind           LedgerKind
+  availableDelta BigInt
+  lockedDelta    BigInt
+  availableAfter BigInt
+  lockedAfter    BigInt
+  referenceType  String // 'deposit' | 'withdrawal'
+  referenceId    String
+  actorId        String?
+  actor          User?      @relation("LedgerActor", fields: [actorId], references: [id], onDelete: Restrict)
+  createdAt      DateTime   @default(now())
+
+  // Idempotency: one credit per deposit, one lock/unlock/debit per withdrawal.
+  @@unique([referenceType, referenceId, kind])
+  @@index([userId, createdAt])
+  @@map("ledger_entry")
+}
+
+// ── Buy flow (docs/modules/deposit.md) ───────────────────────────────────────
+// Raw-SQL extras live in the deposit migration: amount/UTR/rate CHECKs, the
+// one-open-order-per-user partial unique index, and audit_log's append-only trigger.
+
+enum DepositStatus {
+  AWAITING_PAYMENT
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+model Deposit {
+  id           String        @id @default(cuid())
+  reference    String        @unique // short human ref put in the UPI note, e.g. RP7K2Q9XAB
+  userId       String
+  user         User          @relation("DepositOwner", fields: [userId], references: [id], onDelete: Restrict)
+  status       DepositStatus @default(AWAITING_PAYMENT)
+  // Snapshot at creation; never updated (rule D2).
+  rpAmount     BigInt
+  inrPaise     BigInt
+  rate         Decimal       @db.Decimal(12, 4)
+  upiAccountId String
+  upiAccount   UpiAccount    @relation(fields: [upiAccountId], references: [id], onDelete: Restrict)
+  utr          String?       @unique // normalized 12 digits; unique forever, even after rejection (D5)
+  appTxnId     String?
+  submittedAt  DateTime?
+  reviewedById String?
+  reviewedBy   User?         @relation("DepositReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt   DateTime?
+  rejectReason String?
+  expiresAt    DateTime
+  createdAt    DateTime      @default(now())
+  // DB default too: the repo writes this table with raw SQL.
+  updatedAt    DateTime      @default(now()) @updatedAt
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@map("deposit")
+}
+
+/// The platform's receiving UPI IDs.
+model UpiAccount {
+  id            String    @id @default(cuid())
+  upiId         String    @unique
+  payeeName     String
+  dailyCapPaise BigInt
+  active        Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deposits      Deposit[]
+
+  @@map("upi_account")
+}
+
+/// Versioned: the latest row is the current rate. Rows are never edited.
+model Rate {
+  id          String   @id @default(cuid())
+  buyRate     Decimal  @db.Decimal(12, 4) // INR the user pays per RP
+  sellRate    Decimal  @db.Decimal(12, 4) // INR the user receives per RP
+  createdById String? // null = seeded (decision 5)
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("rate")
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  title     String
+  body      String
+  href      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt, createdAt])
+  @@map("notification")
+}
+
+/// Append-only (trigger). Every admin mutation writes one row in its transaction.
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action     String // 'deposit.approve', 'deposit.reject', …
+  entityType String
+  entityId   String
+  before     Json?
+  after      Json?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@map("audit_log")
+}
+
+enum WithdrawalStatus {
+  PENDING
+  PROCESSING
+  PAID
+  REJECTED
+  CANCELLED
+}
+
+enum PayoutType {
+  BANK
+  UPI
+}
+
+model Withdrawal {
+  id             String           @id @default(cuid())
+  reference      String           @unique // WD + 8 characters, e.g. WD7K2Q9XAB
+  userId         String
+  user           User             @relation("WithdrawalOwner", fields: [userId], references: [id], onDelete: Restrict)
+  status         WithdrawalStatus @default(PENDING)
+  // Snapshot at creation; never updated (rule W2).
+  rpAmount       BigInt
+  inrPaise       BigInt
+  rate           Decimal          @db.Decimal(12, 4)
+  payoutMethodId String // kept for reporting; payouts use the snapshot
+  payoutMethod   PayoutMethod     @relation(fields: [payoutMethodId], references: [id], onDelete: Restrict)
+  payoutSnapshot Json // { type, holderName, accountNumberEnc?, accountLast4?, ifsc?, upiId? }
+  // Admin steps (W9, W10). Whoever claims is the one who pays, so there's no separate paidById.
+  claimedById    String?
+  claimedBy      User?            @relation("WithdrawalClaimer", fields: [claimedById], references: [id], onDelete: Restrict)
+  claimedAt      DateTime?
+  approvedById   String? // second admin, for >= ₹10,000
+  approvedBy     User?            @relation("WithdrawalApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  approvedAt     DateTime?
+  payoutRef      String?          @unique // bank/UPI reference of the manual payout (W11)
+  paidAt         DateTime?
+  rejectedById   String?
+  rejectedBy     User?            @relation("WithdrawalRejecter", fields: [rejectedById], references: [id], onDelete: Restrict)
+  rejectReason   String?
+  closedAt       DateTime? // when it became PAID, REJECTED or CANCELLED
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @default(now()) @updatedAt
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@map("withdrawal")
+}
+
+model PayoutMethod {
+  id               String       @id @default(cuid())
+  userId           String
+  user             User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  type             PayoutType
+  holderName       String // copied from the user's name (decision 2), never typed
+  accountNumberEnc String? // BANK: AES-256-GCM ciphertext, "v1:..." (W14)
+  accountLast4     String? // BANK: shown as •••• 1234
+  ifsc             String? // BANK
+  upiId            String? // UPI, stored lowercase
+  accountHash      String // HMAC of the account number or UPI ID: catches duplicates without storing them readable
+  usableAfter      DateTime // createdAt + 24 h (W13)
+  disabledAt       DateTime? // "removed"; rows are kept because sells point at them
+  createdAt        DateTime     @default(now())
+  withdrawals      Withdrawal[]
+
+  @@index([userId])
+  @@map("payout_method")
+}
+
+// Global on/off switches (admin spec P7). A missing row means "not paused".
+model AppSetting {
+  key       String   @id // "buying_paused" | "selling_paused" (CHECK app_setting_known_key)
+  value     Boolean
+  updatedAt DateTime @updatedAt
+
+  @@map("app_setting")
+}

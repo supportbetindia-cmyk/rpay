@@ -1,0 +1,117 @@
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { ConflictError } from "@/core/errors";
+import type { RateLimiter } from "@/core/rate-limiter";
+import { makePrismaUnitOfWork } from "@/lib/unit-of-work";
+import { record } from "@/modules/audit/infrastructure/prisma-audit";
+import { createTestUser, resetTables, testDb } from "@/test/test-db";
+import { makeUpiAdmin } from "../application/upi-admin";
+import { makePrismaUpiRepo } from "./prisma-upi-repo";
+import { makePrismaConfig } from "./prisma-config";
+
+// The admin UPI actions on real Postgres (Neon test branch). Only the rate limiter is faked.
+const deps = {
+  uow: makePrismaUnitOfWork(testDb),
+  repo: makePrismaUpiRepo(),
+  audit: record,
+  limiter: {
+    hit: async () => ({ allowed: true, retryAfterSec: 0 }),
+  } satisfies RateLimiter,
+};
+const upi = makeUpiAdmin(deps);
+const { listUpiAccounts } = makePrismaConfig(testDb);
+
+let admin: { actorId: string; ip: string; userAgent: string };
+const valid = () => ({
+  ...admin,
+  upiId: "myshop@okaxis",
+  payeeName: "My Shop",
+  dailyCapPaise: 5_000_000n,
+});
+
+beforeEach(async () => {
+  await resetTables();
+  admin = { actorId: await createTestUser(), ip: "10.0.0.1", userAgent: "int" };
+});
+afterAll(async () => {
+  await resetTables();
+  await testDb.$disconnect();
+});
+
+describe("admin UPI actions on Postgres", () => {
+  it("add, switch off and change the limit: row and three audit rows are saved", async () => {
+    const { id } = await upi.add(valid());
+    await upi.setActive({ ...admin, id, active: false });
+    await upi.setCap({ ...admin, id, dailyCapPaise: 2_000_000n });
+
+    expect(
+      await testDb.upiAccount.findUniqueOrThrow({ where: { id } }),
+    ).toMatchObject({
+      upiId: "myshop@okaxis",
+      active: false,
+      dailyCapPaise: 2_000_000n,
+    });
+    const audits = await testDb.auditLog.findMany({
+      where: { entityType: "upi_account", entityId: id },
+      orderBy: { createdAt: "asc" },
+    });
+    expect(audits.map((a) => [a.action, a.before, a.after])).toEqual([
+      [
+        "upi.add",
+        null,
+        {
+          upiId: "myshop@okaxis",
+          payeeName: "My Shop",
+          dailyCapPaise: "5000000",
+          active: true,
+        },
+      ],
+      ["upi.disable", { active: true }, { active: false }],
+      ["upi.cap", { dailyCapPaise: "5000000" }, { dailyCapPaise: "2000000" }],
+    ]);
+    expect(
+      audits.every((a) => a.actorId === admin.actorId && a.ip === "10.0.0.1"),
+    ).toBe(true);
+  });
+
+  it("refuses the same UPI ID in different case, leaving one row and one audit row", async () => {
+    await upi.add(valid());
+
+    await expect(
+      upi.add({ ...valid(), upiId: "MYSHOP@okaxis" }),
+    ).rejects.toThrow(
+      new ConflictError("This UPI ID is already added. Switch it on instead."),
+    );
+    expect(await testDb.upiAccount.count()).toBe(1);
+    expect(await testDb.auditLog.count()).toBe(1);
+  });
+
+  it("is all-or-nothing: if the audit row fails, the limit change is undone", async () => {
+    const { id } = await upi.add(valid());
+    const failing = makeUpiAdmin({
+      ...deps,
+      audit: async () => {
+        throw new Error("audit insert failed");
+      },
+    });
+
+    await expect(
+      failing.setCap({ ...admin, id, dailyCapPaise: 2_000_000n }),
+    ).rejects.toThrow("audit insert failed");
+    expect(
+      (await testDb.upiAccount.findUniqueOrThrow({ where: { id } }))
+        .dailyCapPaise,
+    ).toBe(5_000_000n);
+  });
+
+  it("listUpiAccounts returns IDs that are on and off, oldest first", async () => {
+    const first = await upi.add(valid());
+    const second = await upi.add({ ...valid(), upiId: "second@ybl" });
+    await upi.setActive({ ...admin, id: first.id, active: false });
+
+    expect((await listUpiAccounts()).map((a) => [a.upiId, a.active])).toEqual([
+      ["myshop@okaxis", false],
+      ["second@ybl", true],
+    ]);
+    expect(second.active).toBe(true);
+  });
+});
