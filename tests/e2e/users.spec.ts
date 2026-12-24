@@ -18,6 +18,9 @@ test("admin suspends a user (signed out, can't sign in), unsuspends and makes th
   page,
 }) => {
   const email = await signUp(page, "Sam Target");
+  // A normal user can't open the admin panel: /admin sends them to their dashboard.
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/dashboard$/);
 
   const adminCtx = await browser.newContext();
   const admin = await adminCtx.newPage();

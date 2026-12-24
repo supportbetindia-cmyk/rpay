@@ -153,5 +153,13 @@ test("profile shows the user's details and links; staff get the admin link", asy
   await signInAgain(page, email);
   await page.goto("/profile");
   await page.getByRole("link", { name: /Admin panel/ }).click();
-  await expect(page).toHaveURL(/\/admin\/deposits$/);
+  await expect(page).toHaveURL(/\/admin$/);
+
+  // Admin home: numbers, and the waiting cards open the queues.
+  await expect(
+    page.getByRole("heading", { name: "Admin home", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByRole("row", { name: /In \(buys\)/ })).toBeVisible();
+  await page.getByRole("link", { name: /Buys to check/ }).click();
+  await expect(page).toHaveURL(/\/admin\/deposits\?status=UNDER_REVIEW$/);
 });

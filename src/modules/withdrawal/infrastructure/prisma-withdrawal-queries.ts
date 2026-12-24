@@ -1,3 +1,4 @@
+import { statWindows } from "@/core/time";
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { WithdrawalStatus } from "../application/ports";
 import { toWithdrawal } from "./prisma-withdrawal-repo";
@@ -50,6 +51,40 @@ export function makeWithdrawalQueries(client: PrismaClient) {
           approvedByName: r.approvedBy?.name ?? null,
         })),
         nextCursor: rows.length > PAGE ? page.at(-1)?.id : undefined,
+      };
+    },
+
+    /** Admin home: open sells (and how many are past 24 h), and money out (paid sells by paidAt). */
+    async withdrawalStats(now: Date) {
+      const w = statWindows(now);
+      const sumSince = (since: Date) =>
+        client.withdrawal
+          .aggregate({
+            where: { status: "PAID", paidAt: { gte: since } },
+            _sum: { inrPaise: true },
+          })
+          .then((r) => r._sum.inrPaise ?? 0n);
+      // Same rule as the queue's "Over 24 h" badge.
+      const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+      const [pending, processing, overdue, today, week, month] =
+        await Promise.all([
+          client.withdrawal.count({ where: { status: "PENDING" } }),
+          client.withdrawal.count({ where: { status: "PROCESSING" } }),
+          client.withdrawal.count({
+            where: {
+              status: { in: ["PENDING", "PROCESSING"] },
+              createdAt: { lt: dayAgo },
+            },
+          }),
+          sumSince(w.today),
+          sumSince(w.week),
+          sumSince(w.month),
+        ]);
+      return {
+        pending,
+        processing,
+        overdue,
+        outPaise: { today, week, month },
       };
     },
   };

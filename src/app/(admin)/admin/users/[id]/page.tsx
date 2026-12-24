@@ -107,6 +107,22 @@ export default async function AdminUserPage({
             </div>
           )}
         </dl>
+        <p className="flex flex-wrap gap-x-4 text-sm">
+          <Link
+            href={`/admin/audit?entityType=user&entityId=${user.id}`}
+            className="text-primary hover:underline"
+          >
+            Audit history
+          </Link>
+          {isRole(user.role) && hasRole(user.role, "SUPPORT") && (
+            <Link
+              href={`/admin/audit?actorId=${user.id}`}
+              className="text-primary hover:underline"
+            >
+              Actions by this person
+            </Link>
+          )}
+        </p>
         {open.length > 0 && (
           <p role="note" className="bg-warning/20 rounded-lg p-3 text-sm">
             Has an open {open.map((a) => a.kind).join(" and ")}. Admins can

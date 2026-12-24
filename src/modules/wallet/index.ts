@@ -10,7 +10,7 @@ export const { credit, lock, unlock, debit, getBalance, reconcile } =
     repo: makePrismaWalletRepo(db),
   });
 
-export const { listLedger } = makeWalletQueries(db);
+export const { listLedger, walletTotals } = makeWalletQueries(db);
 
 export type { Balance, Mismatch } from "./application/ports";
 export type { LedgerRow } from "./infrastructure/prisma-wallet-queries";

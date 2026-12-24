@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { DateTime } from "@/components/date-time";
 import { Money, RpAmount } from "@/components/money";
 import { StatusBadge } from "@/components/status-badge";
@@ -76,6 +77,13 @@ export function AdminWithdrawalList({
                 <p className="text-muted-foreground text-sm">
                   <RpAmount rp={w.rpAmount} /> at ₹{rateToDecimal(w.rate)} ·{" "}
                   {w.reference}
+                  {" · "}
+                  <Link
+                    href={`/admin/audit?entityType=withdrawal&entityId=${w.id}`}
+                    className="text-primary hover:underline"
+                  >
+                    History
+                  </Link>
                 </p>
               </div>
               <div className="flex flex-col items-end gap-1">

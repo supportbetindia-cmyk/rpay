@@ -1,6 +1,6 @@
 import type { DepositStatus } from "../application/ports";
 import type { PrismaClient } from "@/generated/prisma/client";
-import { istDayStart } from "@/core/time";
+import { istDayStart, statWindows } from "@/core/time";
 import { COUNTED, toDeposit } from "./prisma-deposit-repo";
 
 const PAGE = 50;
@@ -95,6 +95,25 @@ export function makeDepositQueries(client: PrismaClient) {
         entry(r.upiAccountId).usedTodayPaise = r._sum.inrPaise ?? 0n;
       for (const r of open) entry(r.upiAccountId).openOrders = r._count._all;
       return stats;
+    },
+
+    /** Admin home: buys waiting for review, and money in (approved buys by review time). */
+    async depositStats(now: Date) {
+      const w = statWindows(now);
+      const sumSince = (since: Date) =>
+        client.deposit
+          .aggregate({
+            where: { status: "APPROVED", reviewedAt: { gte: since } },
+            _sum: { inrPaise: true },
+          })
+          .then((r) => r._sum.inrPaise ?? 0n);
+      const [underReview, today, week, month] = await Promise.all([
+        client.deposit.count({ where: { status: "UNDER_REVIEW" } }),
+        sumSince(w.today),
+        sumSince(w.week),
+        sumSince(w.month),
+      ]);
+      return { underReview, inPaise: { today, week, month } };
     },
   };
 }

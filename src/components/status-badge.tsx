@@ -30,6 +30,9 @@ const TONE: Record<Tone, string> = {
   closed: "bg-muted text-muted-foreground",
 };
 
+/** "UNDER_REVIEW" → "Under review". For plain text (the audit log); badges use StatusBadge. */
+export const statusLabel = (status: string) => STATUS[status]?.label ?? status;
+
 /** Every status on screen goes through this (CLAUDE.md UI rules). */
 export function StatusBadge({
   status,

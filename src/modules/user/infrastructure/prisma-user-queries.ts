@@ -23,6 +23,15 @@ export type UserListFilter = {
 /** Admin reads of users. Changes go through application/manage-user.ts. */
 export function makeUserQueries(client: PrismaClient) {
   return {
+    /** Admin home: all users, and how many are suspended (banned null = not suspended). */
+    async countUsers() {
+      const [total, suspended] = await Promise.all([
+        client.user.count(),
+        client.user.count({ where: { banned: true } }),
+      ]);
+      return { total, suspended };
+    },
+
     /** Newest first, 50 per page. q matches name, email or mobile (case-insensitive contains). */
     async listUsers({ q, role, suspended, cursor }: UserListFilter = {}) {
       const text = q?.trim();

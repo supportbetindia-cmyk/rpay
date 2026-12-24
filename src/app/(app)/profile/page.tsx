@@ -88,7 +88,7 @@ export default async function ProfilePage() {
           </h2>
           <ul className="divide-y rounded-lg border text-sm">
             <NavRow
-              href="/admin/deposits"
+              href="/admin"
               label="Admin panel"
               hint="Deposits, sells and UPI IDs"
             />

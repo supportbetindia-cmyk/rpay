@@ -188,3 +188,28 @@ It reuses the existing, tested OTP sign-in, so there's no second code system to 
 6. Audit viewer `/admin/audit`.
 7. Stats `/admin`, nav update.
 8. RBAC table test, E2E, 360px check, docs (ARCHITECTURE graph/tree, DATABASE row, ROADMAP), SOLID review here.
+
+## 13. Review (2026-12-24)
+
+Phase 6 verify passes: `src/test/rbac.int.test.ts` calls all 22 exported server actions (15 admin, 7 user) with the real guards and only the session faked. 64 checks: one role too low → `FORBIDDEN`, a plain USER → `FORBIDDEN`, a 31-minute-old session on the 11 recent-sign-in actions → `REAUTH_REQUIRED`, signed out → redirect to `/sign-in`. It fails if an action file exports an action missing from its tables. Weakening one guard was checked to turn it red.
+
+**SOLID**
+- **S:** each use case file has one reason to change: `manage-user.ts` holds the user rules, `settings-admin.ts` rates and pause, `review.ts` the sell review steps (now with release). Each stats read lives in the module that owns its table; the page only combines them. `change-lines.ts` is wording only, separate from the query.
+- **O:** a new pause switch is one key in the `app_setting_known_key` CHECK plus one `PauseKey` entry; a new audited action shows up in the viewer with no change (an unknown action shows its raw name until a label is added).
+- **L:** `fake-users.ts`, `fake-settings.ts` and the Prisma repos satisfy the same ports; the use-case tests run on the fakes, the `.int.test.ts` files on the Prisma ones.
+- **I:** ports are small and per client: `UserRepo` has 2 methods (`find`, conditional `update`), `SettingsRepo` 4, `RevokeSessions` and `RecordAudit` are single functions.
+- **D:** use cases import only their ports, `src/core` and their domain; ESLint `no-restricted-imports` blocks Prisma, Next, Redis and Better Auth there.
+
+**Plus**
+- No cycles (`import/no-cycle` passes). New edge `user ──► auth, audit` added to ARCHITECTURE.md.
+- No `any`.
+- No unused abstractions: no stats module, no audit port for reads (the page calls the query directly), guards are plain functions.
+
+**Different from the spec**
+- `listAuditLog` filters by area (`entityType`), item (`entityId`) and person (`actorId`); there is no `action` filter. The area dropdown covers the need; add it if admins ask.
+- E2E changes and pauses the **buy** side, not the sell side. Both sides share the same use case and repo; the sell pause and sell rate are covered by unit and integration tests.
+
+**Left simple on purpose**
+- The unfiltered audit list has no `createdAt` index (`ponytail:` comment in `prisma-audit-queries.ts`; note in DATABASE.md).
+- The admin home runs its reads on every load, no cache. Fine at this size.
+- On phones the admin nav scrolls sideways instead of collapsing into a menu.

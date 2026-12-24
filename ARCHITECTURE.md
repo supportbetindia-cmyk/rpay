@@ -49,6 +49,7 @@ Enforced by ESLint (`eslint.config.mjs`): `import/no-cycle` across `src` (genera
 ```
 deposit    ──► wallet, config, audit, notification
 config     ──► audit
+user       ──► auth, audit
 withdrawal ──► wallet, payout-method, config, audit, notification
 auth, wallet, payout-method, audit, notification ──► (no other modules)
 src/app (pages, admin) ──► any module's index.ts
@@ -84,7 +85,7 @@ Factory functions, no DI container: `makeApproveDeposit(deps) → (input) => Pro
 
 ### Errors and logging
 
-- **`src/core/errors.ts`:** `AppError(code, message)` and its subclasses `NotFoundError`, `ConflictError`, `ValidationError`, `ForbiddenError`, `RateLimitedError`, `UnavailableError` (an external service failed), `InsufficientBalanceError` and `InvalidTransitionError` (a conditional status update matched 0 rows).
+- **`src/core/errors.ts`:** `AppError(code, message)` and its subclasses `NotFoundError`, `ConflictError`, `ValidationError`, `ForbiddenError`, `RateLimitedError`, `UnavailableError` (an external service failed), `InsufficientBalanceError`, `InvalidTransitionError` (a conditional status update matched 0 rows) and `ReauthRequiredError` (a sensitive admin action needs a sign-in younger than 30 minutes).
 - **Vendor errors** are translated in infrastructure (Prisma `P2002` becomes `ConflictError`). Vendor error types never cross a layer.
 - **`src/lib/action.ts`:** one `runAction(schema, handler)` wrapper used by every server action. It parses input with Zod, calls the use case, and maps an `AppError` to `{ ok: false, code, message }`. Unknown errors are logged with a request ID and returned as a generic message.
 - **Logging:** `pino` in `src/lib/logger.ts`, JSON output, with `redact` covering `otp`, `code`, `accountNumber`, `authorization` and `cookie`. Each money state change logs one line `{ action, entityId, actorId, requestId }`. The DB `AuditLog` stays the source of truth for admin actions; logs are for operations.
@@ -108,7 +109,7 @@ Integration tests may import infrastructure files directly (ESLint's `no-restric
 | Mutations | Server Actions, plus Route Handlers only where an external caller needs one (Better Auth) | Fewer files, typed end to end, CSRF protected by Next |
 | Layering | Clean Architecture layers per module (section 2) | Business logic is independent of Next, Prisma and vendors, and testable with fakes |
 | Auth | Better Auth with the `emailOTP`, `phoneNumber` and `admin` plugins. Redis as secondary storage. | Passwordless out of the box |
-| Authorization | `requireUser()` / `requireRole(min)` called at the top of every action and protected page | `proxy.ts` alone is not enough (actions can be called directly) |
+| Authorization | `requireUser()` / `requireRole(min)` / `requireRecentRole(min)` called at the top of every action and protected page. `src/test/rbac.int.test.ts` calls every exported action with a too-low role, an old session and no session, and fails if an action is missing from its table. | `proxy.ts` alone is not enough (actions can be called directly) |
 | Money | `bigint` paise / `bigint` RP (branded types in `src/core/money.ts`), `Decimal` rates. Rate snapshot stored on each order. | No float drift. Rate changes don't rewrite history. |
 | Wallet concurrency | Single-statement conditional updates (`UPDATE … WHERE available >= x`) plus `CHECK >= 0` | No explicit locks needed. Correct under READ COMMITTED. |
 | Idempotency | Conditional status transition plus unique ledger key, inside one `UnitOfWork.run` | A retry or double-click becomes a no-op, not a double credit |
@@ -154,7 +155,9 @@ rpay/
 │  │  ├─ (app)/                    # layout calls requireUser()
 │  │  │  ├─ dashboard/  buy/  buy/[id]/  sell/  sell/[id]/  history/  profile/  payout-methods/
 │  │  │  ├─ activity.ts             # merges a user's buys and sells for Home and History
-│  │  ├─ (admin)/admin/deposits/  withdrawals/  upi/   # layout calls requireRole("SUPPORT")
+│  │  ├─ (admin)/admin/             # layout calls requireRole("SUPPORT")
+│  │  │  ├─ page.tsx                # home: stats from each module's queries
+│  │  │  ├─ deposits/  withdrawals/  upi/  settings/  users/  users/[id]/  audit/
 │  │  ├─ api/auth/[...all]/route.ts
 │  │  └─ layout.tsx  page.tsx  globals.css
 │  ├─ core/                        # shared kernel: pure TS, no dependencies
@@ -162,7 +165,8 @@ rpay/
 │  │  ├─ money.ts                  # Rp, Paise, Rate branded bigints
 │  │  ├─ rate-limiter.ts           # RateLimiter port + throttle() (shared by auth, deposit, config, …)
 │  │  ├─ result.ts                 # ActionResult<T>
-│  │  ├─ time.ts                   # istDayStart (midnight in India)
+│  │  ├─ roles.ts                  # ROLES (rank order), hasRole, isRole, roleLabel
+│  │  ├─ time.ts                   # istDayStart (midnight in India), statWindows (today / 7 / 30 days)
 │  │  ├─ upi.ts                    # isUpiId, normalizeUpiId, upiPayUri
 │  │  └─ unit-of-work.ts           # UnitOfWork port, opaque Tx type
 │  ├─ lib/                         # shared infrastructure
@@ -176,7 +180,7 @@ rpay/
 │  │  └─ action.ts                 # runAction(): Zod parse → use case → ActionResult
 │  ├─ modules/
 │  │  ├─ auth/
-│  │  │  ├─ domain/                # roles.ts (rank), phone.ts (normalize/validate)
+│  │  │  ├─ domain/                # account.ts (banned/onboarding/active), phone.ts (normalize/validate)
 │  │  │  ├─ application/           # ports.ts (OtpSender), check-otp-quota.ts
 │  │  │  ├─ infrastructure/        # better-auth.ts, msg91-sender.ts, resend-sender.ts,
 │  │  │  │                         # console-sender.ts, otp-senders.ts, redis-secondary-storage.ts
@@ -195,10 +199,10 @@ rpay/
 │  │  │  ├─ composition.ts         # wires the use cases (only actions.ts imports it, avoids a cycle)
 │  │  │  └─ index.ts               # public API: queries, types, components
 │  │  ├─ config/
-│  │  │  ├─ application/           # ports.ts (UpiAccountRepo), upi-admin.ts, fake-upi.ts (test fake)
-│  │  │  ├─ infrastructure/        # prisma-config.ts (rate + UPI reads), prisma-upi-repo.ts (+ .int.test.ts)
-│  │  │  ├─ presentation/          # actions.ts, schema.ts, components/ (admin UPI screen)
-│  │  │  ├─ composition.ts         # wires the UPI admin use cases
+│  │  │  ├─ application/           # ports.ts (UpiAccountRepo, SettingsRepo), upi-admin.ts, settings-admin.ts (rates, pause), fakes
+│  │  │  ├─ infrastructure/        # prisma-config.ts (rate, pause, UPI reads), prisma-upi-repo.ts, prisma-settings-repo.ts (+ .int.test.ts)
+│  │  │  ├─ presentation/          # actions.ts, schema.ts, components/ (UPI screen, rate form, pause switches)
+│  │  │  ├─ composition.ts         # wires the UPI and settings admin use cases
 │  │  │  └─ index.ts               # reads + components
 │  │  ├─ payout-method/
 │  │  │  ├─ domain/                # payout.ts (account/IFSC normalize, mask, 24 h cooling)
@@ -208,14 +212,23 @@ rpay/
 │  │  │  ├─ composition.ts  index.ts
 │  │  ├─ withdrawal/
 │  │  │  ├─ domain/                # pricing (floor), limits, payout-ref
-│  │  │  ├─ application/           # ports.ts, create/cancel, review.ts (claim/approve/paid/reject), fake-world.ts
+│  │  │  ├─ application/           # ports.ts, create/cancel, review.ts (claim/approve/paid/reject/release), fake-world.ts
 │  │  │  ├─ infrastructure/        # prisma-withdrawal-repo.ts, prisma-withdrawal-queries.ts (+ .int.test.ts)
 │  │  │  ├─ presentation/          # actions.ts, schema.ts, components/ (sell form, admin queue)
 │  │  │  ├─ composition.ts  index.ts
-│  │  ├─ audit/  notification/     # infrastructure/prisma-*.ts + index.ts only
-│  │  └─ user/                     # later phase
+│  │  ├─ audit/
+│  │  │  ├─ infrastructure/        # prisma-audit.ts (record), prisma-audit-queries.ts (listAuditLog)
+│  │  │  ├─ presentation/          # change-lines.ts (action labels, before → after in words)
+│  │  │  └─ index.ts
+│  │  ├─ notification/             # infrastructure/prisma-notification.ts + index.ts only
+│  │  └─ user/
+│  │     ├─ domain/                # rank.ts (who may change whom)
+│  │     ├─ application/           # ports.ts (UserRepo, RevokeSessions), manage-user.ts (suspend/unsuspend/setRole), fake-users.ts
+│  │     ├─ infrastructure/        # prisma-user-repo.ts, prisma-user-queries.ts (list, detail, count) (+ .int.test.ts)
+│  │     ├─ presentation/          # actions.ts, schema.ts, components/
+│  │     ├─ composition.ts  index.ts
 │  ├─ components/                  # shared UI: ui/ (shadcn), AppShell, Money, RpAmount, StatusBadge, UpiQr, ActivityList
-│  ├─ test/                        # test-db.ts: Neon test-branch client + reset helpers
+│  ├─ test/                        # test-db.ts: Neon test-branch client + reset helpers; rbac.int.test.ts
 │  ├─ env.ts
 │  └─ proxy.ts
 ├─ scripts/set-role.ts             # pnpm user:role <email> <ROLE> (dev only)

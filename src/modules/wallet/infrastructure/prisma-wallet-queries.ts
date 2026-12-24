@@ -45,5 +45,16 @@ export function makeWalletQueries(client: PrismaClient) {
         nextCursor: rows.length > take ? (items.at(-1)?.id ?? null) : null,
       };
     },
+
+    /** Admin home: all RP in wallets, available and held for sells. Exact bigint sums. */
+    async walletTotals(): Promise<{ availableRp: bigint; lockedRp: bigint }> {
+      const r = await client.wallet.aggregate({
+        _sum: { availableRp: true, lockedRp: true },
+      });
+      return {
+        availableRp: r._sum.availableRp ?? 0n,
+        lockedRp: r._sum.lockedRp ?? 0n,
+      };
+    },
   };
 }

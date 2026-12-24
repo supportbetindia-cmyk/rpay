@@ -6,3 +6,13 @@ export function istDayStart(now: Date): Date {
   const ist = now.getTime() + IST_OFFSET_MS;
   return new Date(ist - (ist % DAY_MS) - IST_OFFSET_MS);
 }
+
+/** Today (from IST midnight), the last 7 and the last 30 days, each counting today. */
+export function statWindows(now: Date) {
+  const today = istDayStart(now);
+  return {
+    today,
+    week: new Date(today.getTime() - 6 * DAY_MS),
+    month: new Date(today.getTime() - 29 * DAY_MS),
+  };
+}

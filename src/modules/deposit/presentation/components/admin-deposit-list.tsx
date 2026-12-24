@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { DateTime } from "@/components/date-time";
 import { Money, RpAmount } from "@/components/money";
 import { StatusBadge } from "@/components/status-badge";
@@ -56,6 +57,13 @@ export function AdminDepositList({
               <p className="text-muted-foreground text-sm">
                 <RpAmount rp={d.rpAmount} /> at ₹{rateToDecimal(d.rate)} ·{" "}
                 {d.reference}
+                {" · "}
+                <Link
+                  href={`/admin/audit?entityType=deposit&entityId=${d.id}`}
+                  className="text-primary hover:underline"
+                >
+                  History
+                </Link>
               </p>
             </div>
             {/* Same rule as the user's screens: an open order past its expiry reads as expired. */}

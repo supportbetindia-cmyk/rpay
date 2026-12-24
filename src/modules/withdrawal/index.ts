@@ -6,6 +6,7 @@ export const {
   getUserWithdrawal,
   listUserWithdrawals,
   listWithdrawalsForReview,
+  withdrawalStats,
 } = queries;
 
 export type { Withdrawal, WithdrawalStatus } from "./application/ports";

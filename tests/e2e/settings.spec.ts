@@ -20,7 +20,7 @@ test.afterAll(async () => {
   await settingsAdmin.setPause({ ...who, side: "buy", paused: false });
 });
 
-test("admin changes the buy rate and pauses buying; finance sees settings read-only", async ({
+test("admin changes the buy rate and pauses buying, both show in the audit log; finance sees settings read-only", async ({
   browser,
   page,
 }) => {
@@ -51,6 +51,16 @@ test("admin changes the buy rate and pauses buying; finance sees settings read-o
   await page.goto("/buy");
   await expect(page.getByText(`₹${target} per RP`)).toBeVisible();
 
+  // ── Audit log: the change is recorded with who did it and what changed ──
+  // This project runs alone, so the newest rate row is ours.
+  await page.goto("/admin/audit?entityType=rate");
+  const newestRate = page.getByRole("main").getByRole("listitem").first();
+  await expect(newestRate).toContainText("Changed the rates");
+  await expect(newestRate).toContainText("by Settings Admin");
+  await expect(newestRate).toContainText(
+    `buy rate: ${original.buy} → ${target}`,
+  );
+
   // ── Pause buying: the Buy page refuses; resume brings the form back ──
   await page.goto("/admin/settings");
   await page.getByRole("button", { name: "Pause buying" }).click();
@@ -77,6 +87,11 @@ test("admin changes the buy rate and pauses buying; finance sees settings read-o
   await page.goto("/buy");
   await expect(page.getByText(`₹${target} per RP`)).toBeVisible();
 
+  await page.goto("/admin/audit?entityType=app_setting");
+  const newestSwitch = page.getByRole("main").getByRole("listitem").first();
+  await expect(newestSwitch).toContainText("Switched buying");
+  await expect(newestSwitch).toContainText("paused: yes → no");
+
   // ── FINANCE: sees the page, can't change anything ──
   const financeCtx = await browser.newContext();
   const finance = await financeCtx.newPage();
@@ -95,5 +110,11 @@ test("admin changes the buy rate and pauses buying; finance sees settings read-o
   await expect(
     finance.getByRole("button", { name: /Pause|Resume/ }),
   ).toHaveCount(0);
+
+  // Read-only audit log is open to every staff role.
+  await finance.goto("/admin/audit?entityType=rate");
+  await expect(
+    finance.getByRole("main").getByRole("listitem").first(),
+  ).toContainText("Changed the rates");
   await financeCtx.close();
 });
