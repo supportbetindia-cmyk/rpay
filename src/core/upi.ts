@@ -33,3 +33,19 @@ export function upiPayUri(p: {
     uri += `&tn=${encodeURIComponent(p.reference)}`;
   return `${uri}&cu=INR`;
 }
+
+/**
+ * "Pay with" buttons on the buy screen: the same payment link, opened in a chosen app.
+ * The app schemes aren't official; if the app isn't installed the tap does nothing,
+ * so "Any UPI app" (the standard upi:// link) stays as the fallback.
+ */
+export const UPI_APPS = [
+  { name: "PhonePe", scheme: "phonepe://pay" },
+  { name: "Google Pay", scheme: "tez://upi/pay" },
+  { name: "Paytm", scheme: "paytmmp://pay" },
+  { name: "Any UPI app", scheme: "upi://pay" },
+] as const;
+
+export function upiAppLink(uri: string, scheme: string): string {
+  return uri.replace(/^upi:\/\/pay/, scheme);
+}

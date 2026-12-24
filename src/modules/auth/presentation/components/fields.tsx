@@ -31,6 +31,11 @@ export function FieldError({
   );
 }
 
+/** "Step 1 of 3 · Your email": where a new user is in sign-up. */
+export function StepLabel({ children }: { children: React.ReactNode }) {
+  return <p className="text-primary text-xs font-medium">{children}</p>;
+}
+
 export function formatMobile(phone: string): string {
   return phone.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2");
 }

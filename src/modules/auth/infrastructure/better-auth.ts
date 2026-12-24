@@ -1,6 +1,10 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import {
+  APIError,
+  createAuthMiddleware,
+  getSessionFromCtx,
+} from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { admin, emailOTP, phoneNumber } from "better-auth/plugins";
 import { adminAc, userAc } from "better-auth/plugins/admin/access";
@@ -48,6 +52,14 @@ function readString(body: unknown, field: string): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
+function readBool(body: unknown, field: string): boolean {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    (body as Record<string, unknown>)[field] === true
+  );
+}
+
 export function makeAuth({
   senders,
   checkOtpQuota,
@@ -88,6 +100,22 @@ export function makeAuth({
 
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // Spec C2: after onboarding, the mobile changes only through the profile's contact change
+        // (codes to the old and new number). Onboarding (first number) still passes.
+        if (
+          ctx.path === "/phone-number/verify" &&
+          ctx.request && // a browser request; our own server actions call the API without one
+          readBool(ctx.body, "updatePhoneNumber")
+        ) {
+          const session = await getSessionFromCtx(ctx);
+          if (session?.user.phoneNumberVerified) {
+            throw new APIError("FORBIDDEN", {
+              message:
+                "To change your mobile, use Change mobile on your profile.",
+            });
+          }
+        }
+
         const target = OTP_SEND_PATHS[ctx.path];
         const to = target && readString(ctx.body, target.field);
         if (!target || !to) return;

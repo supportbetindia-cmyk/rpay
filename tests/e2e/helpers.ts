@@ -47,6 +47,10 @@ export async function userExists(where: {
   return (await db.user.count({ where })) > 0;
 }
 
+export async function phoneOf(email: string) {
+  return (await db.user.findUniqueOrThrow({ where: { email } })).phoneNumber;
+}
+
 export async function deleteUser(email: string) {
   await db.user.deleteMany({ where: { email } });
 }

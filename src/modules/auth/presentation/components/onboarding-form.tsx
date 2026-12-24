@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { authClient } from "../auth-client";
 import { authErrorMessage } from "../messages";
 import { mobileSchema, nameSchema } from "../schema";
-import { FieldError, formatMobile, MobileInput } from "./fields";
+import { FieldError, formatMobile, MobileInput, StepLabel } from "./fields";
 import { OtpStep } from "./otp-step";
 import { SignOutButton } from "./sign-out-button";
 
@@ -43,6 +43,7 @@ export function OnboardingForm({
       <OtpStep
         sentTo={formatMobile(phone)}
         backLabel="Change number"
+        step="Step 3 of 3 · Verify your mobile"
         onBack={() => setPhone(null)}
         onResend={() => sendCode(phone)}
         onVerify={async (code) => {
@@ -73,6 +74,7 @@ export function OnboardingForm({
       })}
     >
       <div className="flex flex-col gap-1.5">
+        <StepLabel>Step 3 of 3 · Your name and mobile</StepLabel>
         <h1 className="text-2xl font-semibold tracking-tight">
           Finish setting up
         </h1>

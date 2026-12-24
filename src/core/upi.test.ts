@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { ValidationError } from "./errors";
 import { paise } from "./money";
-import { isUpiId, normalizeUpiId, upiPayUri } from "./upi";
+import {
+  isUpiId,
+  normalizeUpiId,
+  upiAppLink,
+  UPI_APPS,
+  upiPayUri,
+} from "./upi";
 
 describe("isUpiId", () => {
   it.each(["MyShop@okaxis", "rpay.simulated@nopsp", "a-b_c.d@ybl"])(
@@ -77,5 +83,28 @@ describe("upiPayUri", () => {
     expect(upiPayUri({ upiId: base.upiId, payeeName: "Shop" })).toBe(
       "upi://pay?pa=rpay.simulated@nopsp&pn=Shop&cu=INR",
     );
+  });
+});
+
+describe("upiAppLink", () => {
+  const uri = upiPayUri({
+    upiId: "shop@okaxis",
+    payeeName: "Shop",
+    amount: paise(50_000n),
+    reference: "RP123",
+  });
+
+  it("keeps the whole payment and swaps only the app", () => {
+    expect(upiAppLink(uri, "phonepe://pay")).toBe(
+      "phonepe://pay?pa=shop@okaxis&pn=Shop&am=500.00&tn=RP123&cu=INR",
+    );
+    expect(upiAppLink(uri, "tez://upi/pay")).toBe(
+      "tez://upi/pay?pa=shop@okaxis&pn=Shop&am=500.00&tn=RP123&cu=INR",
+    );
+  });
+
+  it("leaves the standard link as the fallback", () => {
+    const any = UPI_APPS.find((a) => a.name === "Any UPI app");
+    expect(any && upiAppLink(uri, any.scheme)).toBe(uri);
   });
 });

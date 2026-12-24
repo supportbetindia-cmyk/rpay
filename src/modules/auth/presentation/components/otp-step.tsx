@@ -8,11 +8,13 @@ import {
   InputOTPGroup,
   InputOTPSlot,
 } from "@/components/ui/input-otp";
-import { FieldError } from "./fields";
+import { FieldError, StepLabel } from "./fields";
 
 type Props = {
   sentTo: string;
   backLabel: string;
+  /** Shown above the heading during sign-up. */
+  step?: string;
   // Each returns an error message, or null on success.
   onVerify: (code: string) => Promise<string | null>;
   onResend: () => Promise<string | null>;
@@ -22,6 +24,7 @@ type Props = {
 export function OtpStep({
   sentTo,
   backLabel,
+  step,
   onVerify,
   onResend,
   onBack,
@@ -63,6 +66,7 @@ export function OtpStep({
       }}
     >
       <div className="flex flex-col gap-1.5">
+        {step && <StepLabel>{step}</StepLabel>}
         <h1 className="text-2xl font-semibold tracking-tight">
           Enter the code
         </h1>

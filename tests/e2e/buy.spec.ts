@@ -35,6 +35,19 @@ test("buy → submit UTR → admin approves → balance updates; stale approve a
   await expect(page.getByText("Pay exactly")).toBeVisible();
   await expect(page.getByRole("img", { name: /UPI QR code/ })).toBeVisible();
   await expect(page.getByText("rpay.simulated@nopsp").first()).toBeVisible();
+  // Phones get "Pay with" app buttons, each opening the same prefilled payment.
+  const payWith = page.getByRole("navigation", { name: "Pay with" });
+  if (test.info().project.name === "mobile") {
+    await expect(
+      payWith.getByRole("link", { name: "PhonePe" }),
+    ).toHaveAttribute(
+      "href",
+      /^phonepe:\/\/pay\?pa=rpay\.simulated@nopsp&.*&am=500\.00&/,
+    );
+    await expect(payWith.getByRole("link")).toHaveCount(4);
+  } else {
+    await expect(payWith).toBeHidden();
+  }
   await submitUtr(
     page,
     `${utr.slice(0, 4)} ${utr.slice(4, 8)} ${utr.slice(8)}`,

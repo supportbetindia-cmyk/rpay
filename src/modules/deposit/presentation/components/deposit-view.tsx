@@ -5,7 +5,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { UpiQr } from "@/components/upi-qr";
 import { Button } from "@/components/ui/button";
 import { paise, rateToDecimal } from "@/core/money";
-import { upiPayUri } from "@/core/upi";
+import { upiAppLink, UPI_APPS, upiPayUri } from "@/core/upi";
 import type { Deposit } from "../../application/ports";
 import { isExpired, payByFor } from "../../domain/expiry";
 import { CancelButton } from "./cancel-button";
@@ -121,10 +121,19 @@ function PayStep({ deposit: d }: Props) {
             </span>
           </Row>
         </dl>
-        {/* Opens the phone's UPI app with everything prefilled. */}
-        <Button asChild variant="outline" className="h-10 w-full md:hidden">
-          <a href={uri}>Open UPI app</a>
-        </Button>
+        {/* Phones only: opens the chosen UPI app with everything prefilled. */}
+        <nav aria-label="Pay with" className="w-full md:hidden">
+          <p className="text-muted-foreground mb-2 text-center text-sm">
+            Pay with
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {UPI_APPS.map((app) => (
+              <Button key={app.name} asChild variant="outline" className="h-11">
+                <a href={upiAppLink(uri, app.scheme)}>{app.name}</a>
+              </Button>
+            ))}
+          </div>
+        </nav>
         <p className="text-muted-foreground text-center text-xs">
           Pay within 30 minutes (by <DateTime value={payByFor(d.createdAt)} />
           ). You can submit the UTR until <DateTime value={d.expiresAt} />.

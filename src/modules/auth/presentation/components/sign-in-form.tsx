@@ -13,10 +13,13 @@ import { accountState } from "../../domain/account";
 import { authClient } from "../auth-client";
 import { authErrorMessage } from "../messages";
 import { emailSchema, mobileSchema } from "../schema";
-import { FieldError, formatMobile, MobileInput } from "./fields";
+import { FieldError, formatMobile, MobileInput, StepLabel } from "./fields";
 import { OtpStep } from "./otp-step";
 
 type Channel = "email" | "mobile";
+// Both tabs use the same email-code call: it signs in, or creates the account if it's new.
+// Accounts start from email; the mobile is added during onboarding.
+type Mode = "sign-in" | "create";
 
 export function SignInForm({
   banned,
@@ -30,7 +33,9 @@ export function SignInForm({
   next?: string | null;
 }) {
   const router = useRouter();
+  const [mode, setMode] = useState<Mode>("sign-in");
   const [channel, setChannel] = useState<Channel>("email");
+  const creating = mode === "create" && !reauth;
   const [sentTo, setSentTo] = useState<string | null>(null);
 
   async function send(to: string): Promise<string | null> {
@@ -64,6 +69,7 @@ export function SignInForm({
       <OtpStep
         sentTo={channel === "email" ? sentTo : formatMobile(sentTo)}
         backLabel={channel === "email" ? "Change email" : "Change number"}
+        step={creating ? "Step 2 of 3 · Check your email" : undefined}
         onVerify={(code) => verify(sentTo, code)}
         onResend={() => send(sentTo)}
         onBack={() => setSentTo(null)}
@@ -73,14 +79,48 @@ export function SignInForm({
 
   return (
     <div className="flex flex-col gap-6">
+      {!reauth && (
+        <div
+          role="tablist"
+          aria-label="Account"
+          className="-mt-1 grid grid-cols-2 border-b"
+        >
+          {(["sign-in", "create"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="tab"
+              aria-selected={mode === m}
+              onClick={() => {
+                setMode(m);
+                if (m === "create") setChannel("email");
+              }}
+              className={cn(
+                "text-muted-foreground -mb-px h-10 border-b-2 border-transparent text-sm font-medium transition-colors",
+                mode === m && "border-primary text-foreground",
+              )}
+            >
+              {m === "sign-in" ? "Sign in" : "Create account"}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="flex flex-col gap-1.5">
+        {creating && <StepLabel>Step 1 of 3 · Your email</StepLabel>}
         <h1 className="text-2xl font-semibold tracking-tight">
-          {reauth ? "Confirm it's you" : "Sign in to RPay"}
+          {reauth
+            ? "Confirm it's you"
+            : creating
+              ? "Create your account"
+              : "Welcome back"}
         </h1>
         <p className="text-muted-foreground text-sm">
           {reauth
             ? "Sign in again to continue."
-            : "New here? Continue with email to create an account."}
+            : creating
+              ? "We'll send a code to your email. You'll add your mobile next."
+              : "Sign in with your email or mobile number."}
         </p>
       </div>
 
@@ -93,29 +133,31 @@ export function SignInForm({
         </p>
       )}
 
-      <div
-        className="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1"
-        role="group"
-        aria-label="Sign in with"
-      >
-        {(["email", "mobile"] as const).map((c) => (
-          <button
-            key={c}
-            type="button"
-            aria-pressed={channel === c}
-            onClick={() => setChannel(c)}
-            className={cn(
-              "text-muted-foreground h-9 rounded-md text-sm font-medium transition-colors",
-              channel === c && "bg-card text-foreground ring-border ring-1",
-            )}
-          >
-            {c === "email" ? "Email" : "Mobile"}
-          </button>
-        ))}
-      </div>
+      {!creating && (
+        <div
+          className="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1"
+          role="group"
+          aria-label="Sign in with"
+        >
+          {(["email", "mobile"] as const).map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={channel === c}
+              onClick={() => setChannel(c)}
+              className={cn(
+                "text-muted-foreground h-9 rounded-md text-sm font-medium transition-colors",
+                channel === c && "bg-card text-foreground ring-border ring-1",
+              )}
+            >
+              {c === "email" ? "Email" : "Mobile"}
+            </button>
+          ))}
+        </div>
+      )}
 
       <IdentifierForm
-        key={channel}
+        key={`${mode}-${channel}`}
         channel={channel}
         onSubmit={async (to) => {
           const message = await send(to);
