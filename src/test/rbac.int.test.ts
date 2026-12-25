@@ -7,6 +7,7 @@ import { ROLES, type Role } from "@/core/roles";
 import { auth } from "@/modules/auth";
 import * as config from "@/modules/config/presentation/actions";
 import * as deposit from "@/modules/deposit/presentation/actions";
+import * as notification from "@/modules/notification/presentation/actions";
 import * as payoutMethod from "@/modules/payout-method/presentation/actions";
 import * as user from "@/modules/user/presentation/actions";
 import * as withdrawal from "@/modules/withdrawal/presentation/actions";
@@ -17,6 +18,7 @@ type Action = (input: unknown) => Promise<unknown>;
 const ACTIONS: Record<string, Action> = {
   ...config,
   ...deposit,
+  ...notification,
   ...payoutMethod,
   ...user,
   ...withdrawal,
@@ -36,6 +38,11 @@ const ADMIN_ACTIONS: Record<
     min: "ADMIN",
     recent: true,
     input: { id: "x", active: false },
+  },
+  removeUpiAccountAction: {
+    min: "ADMIN",
+    recent: true,
+    input: { id: "x" },
   },
   setUpiCapAction: {
     min: "ADMIN",
@@ -108,6 +115,7 @@ const USER_ACTIONS: Record<string, unknown> = {
   cancelWithdrawalAction: { withdrawalId: "x" },
   addPayoutMethodAction: { type: "UPI", upiId: "me@okaxis" },
   removePayoutMethodAction: { id: "x" },
+  markAllReadAction: {},
 };
 
 const MINUTE = 60_000;

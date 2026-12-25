@@ -14,6 +14,7 @@ const ACTIONS: Record<string, string> = {
   "upi.enable": "Switched a UPI ID on",
   "upi.disable": "Switched a UPI ID off",
   "upi.cap": "Changed a UPI ID's daily limit",
+  "upi.remove": "Removed a UPI ID",
   "rate.set": "Changed the rates",
   "setting.buying_paused": "Switched buying",
   "setting.selling_paused": "Switched selling",

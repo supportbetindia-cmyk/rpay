@@ -7,10 +7,12 @@ export type UpiAccountRecord = {
   payeeName: string;
   dailyCapPaise: bigint;
   active: boolean;
+  /** Set once removed: hidden, never used again (C8). */
+  removedAt: Date | null;
 };
 
 export interface UpiAccountRepo {
-  /** Duplicate upiId → ConflictError. */
+  /** Duplicate upiId → ConflictError (its message says if the existing one was removed). */
   insert(
     tx: Tx,
     a: Pick<UpiAccountRecord, "upiId" | "payeeName" | "dailyCapPaise">,
@@ -19,7 +21,7 @@ export interface UpiAccountRepo {
   update(
     tx: Tx,
     id: string,
-    set: { active?: boolean; dailyCapPaise?: bigint },
+    set: { active?: boolean; dailyCapPaise?: bigint; removedAt?: Date },
   ): Promise<UpiAccountRecord>;
 }
 

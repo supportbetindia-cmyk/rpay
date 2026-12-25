@@ -4,7 +4,7 @@ import { UpiQr } from "@/components/upi-qr";
 import { upiPayUri } from "@/core/upi";
 import { UpiRowActions } from "./upi-row-actions";
 
-type Item = {
+export type UpiListItem = {
   id: string;
   upiId: string;
   payeeName: string;
@@ -14,25 +14,23 @@ type Item = {
   openOrders: number;
 };
 
+/** Share of today's limit used, 0–100, for the bar only (display, not money math). */
+const usedPercent = (a: UpiListItem) =>
+  a.dailyCapPaise > 0n
+    ? Math.min(100, Number((a.usedTodayPaise * 100n) / a.dailyCapPaise))
+    : 0;
+
 export function UpiAccountList({
   items,
   canManage,
 }: {
-  items: Item[];
+  items: UpiListItem[];
   canManage: boolean;
 }) {
-  if (items.length === 0)
-    return (
-      <p className="text-muted-foreground rounded-lg border p-6 text-center text-sm">
-        No UPI IDs yet. Buyers can&apos;t place orders until one is added and
-        on.
-      </p>
-    );
-
   return (
-    <ul className="flex flex-col gap-3">
+    <ul className="divide-y rounded-lg border">
       {items.map((a) => (
-        <li key={a.id} className="flex flex-col gap-3 rounded-lg border p-4">
+        <li key={a.id} className="flex flex-col gap-3 p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="font-medium break-all">{a.upiId}</p>
@@ -40,19 +38,38 @@ export function UpiAccountList({
             </div>
             <StatusBadge status={a.active ? "ACTIVE" : "INACTIVE"} />
           </div>
-          <dl className="grid grid-cols-2 gap-2 text-sm">
-            <div>
-              <dt className="text-muted-foreground">Used today</dt>
-              <dd>
-                <Money paise={a.usedTodayPaise} /> of{" "}
-                <Money paise={a.dailyCapPaise} />
-              </dd>
+
+          <div className="flex flex-col gap-1.5">
+            <div
+              role="progressbar"
+              aria-label={`Used today: ${usedPercent(a)}% of the daily limit`}
+              aria-valuenow={usedPercent(a)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="bg-muted h-1.5 overflow-hidden rounded-full"
+            >
+              <div
+                className="bg-primary h-full"
+                style={{ width: `${usedPercent(a)}%` }}
+              />
             </div>
-            <div>
-              <dt className="text-muted-foreground">Open orders</dt>
-              <dd className="tabular-nums">{a.openOrders}</dd>
-            </div>
-          </dl>
+            <p className="text-muted-foreground text-xs">
+              <Money paise={a.usedTodayPaise} /> of{" "}
+              <Money paise={a.dailyCapPaise} /> used today ·{" "}
+              <span className="tabular-nums">{a.openOrders}</span> open{" "}
+              {a.openOrders === 1 ? "order" : "orders"}
+            </p>
+          </div>
+
+          {canManage && (
+            <UpiRowActions
+              id={a.id}
+              upiId={a.upiId}
+              active={a.active}
+              openOrders={a.openOrders}
+            />
+          )}
+
           <details className="text-sm">
             <summary className="text-primary w-fit cursor-pointer font-medium">
               Show test QR
@@ -68,14 +85,6 @@ export function UpiAccountList({
               </p>
             </div>
           </details>
-          {canManage && (
-            <UpiRowActions
-              id={a.id}
-              upiId={a.upiId}
-              active={a.active}
-              openOrders={a.openOrders}
-            />
-          )}
         </li>
       ))}
     </ul>

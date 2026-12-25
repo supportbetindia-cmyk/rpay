@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowDownLeft, ArrowUpRight, History, House, UserRound } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Bell, History, House, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const nav = [
@@ -13,9 +13,22 @@ const nav = [
   { href: "/profile", label: "Profile", icon: UserRound },
 ] as const;
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+/** `badge` = the bell's count text ("" when nothing is unread), from the layout. */
+export function AppShell({
+  children,
+  badge,
+}: {
+  children: React.ReactNode;
+  badge: string;
+}) {
   const pathname = usePathname();
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  const bellLabel = badge ? `Notifications, ${badge} unread` : "Notifications";
+  const count = badge && (
+    <span className="rounded-full bg-primary px-1.5 text-[10px] leading-4 font-medium text-primary-foreground tabular-nums">
+      {badge}
+    </span>
+  );
 
   return (
     <div className="flex flex-1">
@@ -37,11 +50,39 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {label}
             </Link>
           ))}
+          <Link
+            href="/notifications"
+            aria-label={bellLabel}
+            aria-current={isActive("/notifications") ? "page" : undefined}
+            className={cn(
+              "flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+              isActive("/notifications") && "bg-muted font-medium text-foreground",
+            )}
+          >
+            <Bell className="size-4" aria-hidden />
+            Notifications
+            {count && <span className="ml-auto">{count}</span>}
+          </Link>
         </nav>
       </aside>
 
-      {/* Bottom padding keeps content clear of the mobile tab bar */}
-      <main className="min-w-0 flex-1 px-4 pt-6 pb-24 md:px-8 md:pb-8">{children}</main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Mobile: top bar with the bell (the bottom tabs are full) */}
+        <header className="flex h-12 items-center justify-between border-b bg-card px-4 md:hidden">
+          <span className="font-semibold tracking-tight">RPay</span>
+          <Link
+            href="/notifications"
+            aria-label={bellLabel}
+            className="relative -mr-2 flex size-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+          >
+            <Bell className="size-5" aria-hidden />
+            {count && <span className="absolute top-1 right-0.5">{count}</span>}
+          </Link>
+        </header>
+
+        {/* Bottom padding keeps content clear of the mobile tab bar */}
+        <main className="min-w-0 flex-1 px-4 pt-6 pb-24 md:px-8 md:pb-8">{children}</main>
+      </div>
 
       {/* Mobile: bottom tabs */}
       <nav

@@ -18,7 +18,7 @@ const deps = {
   } satisfies RateLimiter,
 };
 const upi = makeUpiAdmin(deps);
-const { listUpiAccounts } = makePrismaConfig(testDb);
+const { listUpiAccounts, listActiveUpiAccounts } = makePrismaConfig(testDb);
 
 let admin: { actorId: string; ip: string; userAgent: string };
 const valid = () => ({
@@ -101,6 +101,35 @@ describe("admin UPI actions on Postgres", () => {
       (await testDb.upiAccount.findUniqueOrThrow({ where: { id } }))
         .dailyCapPaise,
     ).toBe(5_000_000n);
+  });
+
+  it("remove hides the ID from the admin list and from new orders; the DB keeps it off", async () => {
+    const gone = await upi.add(valid());
+    const kept = await upi.add({ ...valid(), upiId: "kept@ybl" });
+    await upi.setActive({ ...admin, id: gone.id, active: false });
+    await upi.remove({ ...admin, id: gone.id });
+
+    expect((await listUpiAccounts()).map((a) => a.upiId)).toEqual(["kept@ybl"]);
+    expect((await listActiveUpiAccounts()).map((a) => a.id)).toEqual([kept.id]);
+    expect(
+      await testDb.auditLog.count({
+        where: { entityId: gone.id, action: "upi.remove" },
+      }),
+    ).toBe(1);
+
+    // Re-adding it is refused with its own message.
+    await expect(upi.add(valid())).rejects.toThrow(
+      new ConflictError(
+        "This UPI ID was removed earlier and can't be added again.",
+      ),
+    );
+    // Below the app: CHECK upi_account_removed_is_off.
+    await expect(
+      testDb.upiAccount.update({
+        where: { id: gone.id },
+        data: { active: true },
+      }),
+    ).rejects.toThrow(/upi_account_removed_is_off/);
   });
 
   it("listUpiAccounts returns IDs that are on and off, oldest first", async () => {

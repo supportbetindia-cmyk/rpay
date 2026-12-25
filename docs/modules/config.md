@@ -11,12 +11,13 @@ Status: **COMPLETE 2026-12-23** (approved 2026-12-22, with all three decisions i
 - Adds a UPI ID: validates it, refuses duplicates, starts it **on**.
 - Turns a UPI ID on or off.
 - Changes a UPI ID's daily limit.
+- Removes a UPI ID that's off (added 2026-12-24, rule C8).
 - Shows a preview QR for each UPI ID (no amount prefilled).
 - Writes one `audit_log` row per change, in the same transaction.
 
 **Does not:**
 - Edit a UPI ID or payee name after creation. Old orders point at the account row, so editing it would rewrite which UPI ID those buyers were told to pay (deposit rule D2). To change it, add the new ID and switch the old one off.
-- Delete UPI IDs. Orders reference them forever; "off" is the delete.
+- Delete UPI rows. Orders reference them forever, so "remove" only marks the row (`removedAt`) and hides it (C8).
 - Upload QR images (Q9: QR codes are always generated from the ID).
 - Edit rates, or pause buying with a switch. Phase 6. (Switching every UPI ID off already stops new buy orders: "Buying is unavailable right now".)
 
@@ -85,6 +86,7 @@ The UPI ID is stored trimmed and **lowercase** (`normalizeUpiId` in `src/core/up
 | C5 | Each change writes one audit row with actor, before, after, IP and user agent, in the same transaction. | use case |
 | C6 | Switching off affects only new orders; open orders keep their UPI ID. | createDeposit already picks only active accounts; nothing touches existing orders |
 | C7 | Rate limit: 30 changes per minute per admin. | `RateLimiter` |
+| C8 | Remove (added 2026-12-24): only an ID that's off; hidden from the list and never picked again; can't be switched on, re-limited or added again; open orders on it carry on. ADMIN+, recent sign-in, audit `upi.remove`. | use case + CHECK `upi_account_removed_is_off` + `listUpiAccounts` filter |
 
 ## 6. Test cases
 
@@ -115,7 +117,7 @@ The UPI ID is stored trimmed and **lowercase** (`normalizeUpiId` in `src/core/up
 ### Where the build differs from the plan above
 - **Lowercase on save, no migration** (step 2). `normalizeUpiId` stores every ID lowercase, so the existing unique index on `upiId` catches `MyShop@okaxis` vs `myshop@okaxis`.
 - **Order counts live in deposit.** `upiStats(now)` (used today, open orders per UPI ID) is a deposit query, because the numbers come from deposit's table and deposit already depends on config. The admin page joins it with config's `listUpiAccounts`.
-- **E2E doesn't switch the seeded ID off.** E2E files run in parallel against the dev database, so that would break the buy test. The test adds its ID with the minimum ₹100 limit (₹200 after the edit), so the buy test's ₹500 order never lands on it, and it switches the ID off at the end. "Buyers get the new ID" is covered by the integration tests (only active IDs are picked; all off → refused) and the `pickUpiAccount` unit tests. Each run leaves one switched-off `e2e…@okaxis` row (IDs are never deleted).
+- **E2E doesn't switch the seeded ID off.** E2E files run in parallel against the dev database, so that would break the buy test. The test adds its ID with the minimum ₹100 limit (₹200 after the edit), so the buy test's ₹500 order never lands on it, and it switches the ID off at the end (since 2026-12-24 it also removes it). "Buyers get the new ID" is covered by the integration tests (only active IDs are picked; all off → refused) and the `pickUpiAccount` unit tests. Runs before 2026-12-24 left switched-off `e2e…@okaxis` rows; those were removed once C8 existed.
 - **Shared helpers moved out of deposit** (no behaviour change, deposit's tests stayed green): `isUpiId`, `normalizeUpiId`, `upiPayUri` → `src/core/upi.ts`; `istDayStart` → `src/core/time.ts`; `throttle` → `src/core/rate-limiter.ts`; `uniqueIndex` → `src/lib/prisma-errors.ts`; `requestMeta` → `src/lib/request-meta.ts`; the QR SVG → `src/components/upi-qr.tsx`.
 - **Two E2E fixes found along the way:** spec files no longer close the shared Redis/DB connections in `afterAll` (Playwright reuses worker processes, so the next file found them closed); `signUp`/`signInAgain` retry "Continue" until the code field appears (a click before hydration reloads the page empty under parallel load).
 

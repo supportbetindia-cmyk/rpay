@@ -161,6 +161,8 @@ model UpiAccount {
   payeeName     String
   dailyCapPaise BigInt
   active        Boolean   @default(true)
+  /// Set when an admin removes it: hidden and never used again; orders keep pointing here.
+  removedAt     DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   deposits      Deposit[]

@@ -95,6 +95,20 @@ test("buy → submit UTR → admin approves → balance updates; stale approve a
   await page.goto(orderUrl);
   await expect(page.getByText("Approved", { exact: true })).toBeVisible();
 
+  // ── User: the bell shows the approval; opening Notifications clears it ──
+  const bell = page
+    .getByRole("link", { name: /^Notifications/ })
+    .filter({ visible: true });
+  await expect(bell).toHaveAccessibleName("Notifications, 1 unread");
+  await bell.click();
+  await expect(page).toHaveURL(/\/notifications$/);
+  const note = page.getByRole("listitem").filter({ hasText: "RP added" });
+  await expect(note).toContainText("(new)");
+  await expect(bell).toHaveAccessibleName("Notifications"); // marked read
+  await expect(note).toContainText("(new)"); // dot stays until they leave
+  await note.getByRole("link").click();
+  await expect(page).toHaveURL(orderUrl);
+
   // ── The same UTR can't be used again ──
   await buy(page, "100");
   await submitUtr(page, utr);

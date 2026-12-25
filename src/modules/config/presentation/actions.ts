@@ -11,6 +11,7 @@ import {
   setRateSchema,
   setUpiActiveSchema,
   setUpiCapSchema,
+  upiIdSchema,
 } from "./schema";
 
 // Changing where buyers send money is ADMIN+ (rule C1, decision 2) with a recent sign-in (admin spec P9).
@@ -54,6 +55,12 @@ export const setUpiCapAction = runAction(
     return {};
   },
 );
+
+export const removeUpiAccountAction = runAction(upiIdSchema, async ({ id }) => {
+  const admin = await requireRecentRole("ADMIN");
+  await upiAdmin.remove({ actorId: admin.id, ...(await requestMeta()), id });
+  return {};
+});
 
 // Rates and the pause switches: ADMIN+ with a recent sign-in (admin spec P2, P9).
 

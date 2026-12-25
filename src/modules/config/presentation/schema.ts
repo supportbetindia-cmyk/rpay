@@ -19,6 +19,8 @@ export const addUpiSchema = z.object({
   dailyCap: rupees,
 });
 
+export const upiIdSchema = z.object({ id });
+
 export const setUpiActiveSchema = z.object({ id, active: z.boolean() });
 
 export const setUpiCapSchema = z.object({ id, dailyCap: rupees });

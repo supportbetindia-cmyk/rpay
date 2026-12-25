@@ -6,7 +6,11 @@ import { ActionError, type ActionFailure } from "@/components/action-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { setUpiActiveAction, setUpiCapAction } from "../actions";
+import {
+  removeUpiAccountAction,
+  setUpiActiveAction,
+  setUpiCapAction,
+} from "../actions";
 
 type Props = {
   id: string;
@@ -15,10 +19,14 @@ type Props = {
   openOrders: number;
 };
 
-/** Switch on/off and change the daily limit. Switching off asks first, because open orders stay. */
+/**
+ * Switch on/off, change the daily limit, and remove (only when off, C8). Switching off and
+ * removing ask first.
+ */
 export function UpiRowActions(p: Props) {
   const router = useRouter();
   const offRef = useRef<HTMLDialogElement>(null);
+  const removeRef = useRef<HTMLDialogElement>(null);
   const [editing, setEditing] = useState(false);
   const [cap, setCap] = useState("");
   const [error, setError] = useState<ActionFailure | null>(null);
@@ -35,6 +43,7 @@ export function UpiRowActions(p: Props) {
     setPending(false);
     if (result.ok) {
       offRef.current?.close();
+      removeRef.current?.close();
       setEditing(false);
       setCap("");
     } else {
@@ -107,6 +116,15 @@ export function UpiRowActions(p: Props) {
           >
             Change limit
           </Button>
+          {!p.active && (
+            <Button
+              variant="ghost"
+              className="text-destructive hover:text-destructive h-10 flex-1"
+              onClick={() => (setError(null), removeRef.current?.showModal())}
+            >
+              Remove
+            </Button>
+          )}
         </div>
       )}
       <ActionError error={error} />
@@ -139,6 +157,42 @@ export function UpiRowActions(p: Props) {
           </Button>
           <Button disabled={pending} onClick={() => void setActive(false)}>
             {pending ? "Switching off…" : "Switch off"}
+          </Button>
+        </div>
+      </dialog>
+
+      <dialog
+        ref={removeRef}
+        aria-labelledby={`remove-${p.id}`}
+        className="bg-card text-foreground m-auto w-[min(26rem,calc(100%-2rem))] rounded-xl border p-5 shadow-lg backdrop:bg-black/40"
+      >
+        <h2 id={`remove-${p.id}`} className="text-lg font-semibold break-all">
+          Remove {p.upiId}?
+        </h2>
+        <p className="text-muted-foreground mt-2 text-sm">
+          It won&apos;t be used again and can&apos;t be added back. Past orders
+          keep showing it.
+          {p.openOrders > 0 && (
+            <>
+              {" "}
+              <strong className="text-foreground">
+                {p.openOrders} open {p.openOrders === 1 ? "order" : "orders"}
+              </strong>{" "}
+              still point here and carry on as normal.
+            </>
+          )}
+        </p>
+        <ActionError error={error} className="mt-3" />
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => removeRef.current?.close()}>
+            Back
+          </Button>
+          <Button
+            variant="destructive"
+            disabled={pending}
+            onClick={() => void run(() => removeUpiAccountAction({ id: p.id }))}
+          >
+            {pending ? "Removing…" : "Remove"}
           </Button>
         </div>
       </dialog>

@@ -67,9 +67,10 @@ export function makePrismaConfig(client: PrismaClient) {
       });
     },
 
-    /** Admin list: every UPI ID, on or off, oldest first. Usage comes from deposit's upiStats. */
+    /** Admin list: every UPI ID, on or off (not removed), oldest first. Usage comes from deposit's upiStats. */
     listUpiAccounts() {
       return client.upiAccount.findMany({
+        where: { removedAt: null },
         select: {
           id: true,
           upiId: true,

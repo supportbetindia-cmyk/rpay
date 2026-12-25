@@ -42,9 +42,16 @@ export class FakeUpi {
       for (const existing of this.state.accounts.values())
         if (existing.upiId === a.upiId)
           throw new ConflictError(
-            "This UPI ID is already added. Switch it on instead.",
+            existing.removedAt
+              ? "This UPI ID was removed earlier and can't be added again."
+              : "This UPI ID is already added. Switch it on instead.",
           );
-      const row = { ...a, id: `upi_${++this.state.seq}`, active: true };
+      const row = {
+        ...a,
+        id: `upi_${++this.state.seq}`,
+        active: true,
+        removedAt: null,
+      };
       this.state.accounts.set(row.id, row);
       return { ...row };
     },

@@ -9,22 +9,35 @@ const FIELDS = {
   payeeName: true,
   dailyCapPaise: true,
   active: true,
+  removedAt: true,
 } as const;
+
+// C8: a removed ID stays removed; adding it again is refused.
+export const duplicateMessage = (removedAt: Date | null | undefined) =>
+  removedAt
+    ? "This UPI ID was removed earlier and can't be added again."
+    : "This UPI ID is already added. Switch it on instead.";
 
 export function makePrismaUpiRepo(): UpiAccountRepo {
   return {
     async insert(tx, a) {
+      // Look first: after a unique violation Postgres aborts the transaction, so nothing can be read then.
+      const existing = await prismaTx(tx).upiAccount.findUnique({
+        where: { upiId: a.upiId },
+        select: { removedAt: true },
+      });
+      if (existing)
+        throw new ConflictError(duplicateMessage(existing.removedAt));
       try {
         return await prismaTx(tx).upiAccount.create({
           data: a,
           select: FIELDS,
         });
       } catch (error) {
-        // IDs are stored lowercase (normalizeUpiId), so this index is case-insensitive in effect.
+        // Two admins adding the same ID at once. IDs are stored lowercase (normalizeUpiId),
+        // so this index is case-insensitive in effect.
         if (uniqueIndex(error) === "upi_account_upiId_key")
-          throw new ConflictError(
-            "This UPI ID is already added. Switch it on instead.",
-          );
+          throw new ConflictError(duplicateMessage(null));
         throw error;
       }
     },

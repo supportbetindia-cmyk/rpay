@@ -58,14 +58,18 @@ export async function deleteUser(email: string) {
 // Same hydration gap as chooseMobile: a Continue click that lands before React hydrates submits
 // the form natively and reloads the sign-in page empty. Retry until the code field shows. The
 // inner wait is long enough for a slow send (~2-3 s), so a click that worked isn't repeated.
+// A send slower than that (a freshly started dev server) still lands on the code screen, so a
+// retry only waits when the email field is already gone instead of trying to fill it again.
 export async function requestEmailCode(page: Page, email: string) {
+  const code = page.getByLabel("6-digit code").filter({ visible: true });
+  const field = page.getByLabel("Email");
   await expect(async () => {
-    await page.getByLabel("Email").fill(email);
-    await page.getByRole("button", { name: "Continue" }).click();
-    await expect(
-      page.getByLabel("6-digit code").filter({ visible: true }),
-    ).toBeVisible({ timeout: 8_000 });
-  }).toPass({ timeout: 30_000 });
+    if (await field.isVisible()) {
+      await field.fill(email);
+      await page.getByRole("button", { name: "Continue" }).click();
+    }
+    await expect(code).toBeVisible({ timeout: 8_000 });
+  }).toPass({ timeout: 45_000 });
 }
 
 /** Signs up by email and finishes onboarding; ends on /dashboard. */

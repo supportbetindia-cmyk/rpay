@@ -11,6 +11,7 @@ import {
   type UpiAccountRepo,
 } from "./ports";
 
+const REMOVED = "This UPI ID was removed";
 const MIN_CAP = 10_000n; //          ₹100 (the smallest buy order)   (C4)
 const MAX_CAP = 1_000_000_000n; // ₹1,00,00,000 (sanity bound)
 
@@ -91,7 +92,8 @@ export function makeUpiAdmin({ uow, repo, audit, limiter }: Deps) {
       await guard(input.actorId);
       return uow.run(async (tx) => {
         const a = await found(repo, tx, input.id);
-        if (a.active === input.active) return a; // already so: nothing to change or log
+        if (a.active === input.active) return a;
+        if (a.removedAt) throw new ValidationError(REMOVED); // already so: nothing to change or log
         const updated = await repo.update(tx, a.id, { active: input.active });
         await log(
           tx,
@@ -112,6 +114,7 @@ export function makeUpiAdmin({ uow, repo, audit, limiter }: Deps) {
       await guard(input.actorId);
       return uow.run(async (tx) => {
         const a = await found(repo, tx, input.id);
+        if (a.removedAt) throw new ValidationError(REMOVED);
         if (a.dailyCapPaise === input.dailyCapPaise) return a;
         const updated = await repo.update(tx, a.id, {
           dailyCapPaise: input.dailyCapPaise,
@@ -123,6 +126,30 @@ export function makeUpiAdmin({ uow, repo, audit, limiter }: Deps) {
           a.id,
           { dailyCapPaise: a.dailyCapPaise },
           { dailyCapPaise: input.dailyCapPaise },
+        );
+        return updated;
+      });
+    },
+
+    /**
+     * C8: hides an ID for good. Only an ID that's already off, so stopping buys stays a
+     * separate, deliberate step. Open orders on it carry on, as with switching off.
+     */
+    async remove(input: Admin & { id: string }): Promise<UpiAccountRecord> {
+      await guard(input.actorId);
+      return uow.run(async (tx) => {
+        const a = await found(repo, tx, input.id);
+        if (a.removedAt) return a; // already removed: nothing to change or log
+        if (a.active)
+          throw new ValidationError("Switch it off before removing it");
+        const updated = await repo.update(tx, a.id, { removedAt: new Date() });
+        await log(
+          tx,
+          input,
+          "upi.remove",
+          a.id,
+          { removed: false },
+          { removed: true },
         );
         return updated;
       });

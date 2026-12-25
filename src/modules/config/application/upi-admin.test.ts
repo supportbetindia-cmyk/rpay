@@ -146,6 +146,68 @@ describe("setCap", () => {
   });
 });
 
+describe("remove (C8)", () => {
+  async function offId() {
+    const { id } = await upi.add(valid);
+    await upi.setActive({ ...admin, id, active: false });
+    return id;
+  }
+
+  it("removes an ID that's off, with one audit entry", async () => {
+    const id = await offId();
+    const a = await upi.remove({ ...admin, id });
+
+    expect(a.removedAt).toBeInstanceOf(Date);
+    expect(world.state.audits.at(-1)).toMatchObject({
+      action: "upi.remove",
+      entityId: id,
+      before: { removed: false },
+      after: { removed: true },
+    });
+  });
+
+  it("refuses an ID that's still on, saving nothing", async () => {
+    const { id } = await upi.add(valid);
+    await expect(upi.remove({ ...admin, id })).rejects.toThrow(
+      new ValidationError("Switch it off before removing it"),
+    );
+    expect(world.state.accounts.get(id)?.removedAt).toBeNull();
+    expect(world.state.audits).toHaveLength(1);
+  });
+
+  it("removing twice is a no-op with no second audit entry", async () => {
+    const id = await offId();
+    await upi.remove({ ...admin, id });
+    await upi.remove({ ...admin, id });
+    expect(
+      world.state.audits.filter((e) => e.action === "upi.remove"),
+    ).toHaveLength(1);
+  });
+
+  it("a removed ID can't be switched on, re-limited or added again", async () => {
+    const id = await offId();
+    await upi.remove({ ...admin, id });
+
+    await expect(upi.setActive({ ...admin, id, active: true })).rejects.toThrow(
+      new ValidationError("This UPI ID was removed"),
+    );
+    await expect(
+      upi.setCap({ ...admin, id, dailyCapPaise: 2_000_000n }),
+    ).rejects.toThrow(new ValidationError("This UPI ID was removed"));
+    await expect(upi.add(valid)).rejects.toThrow(
+      new ConflictError(
+        "This UPI ID was removed earlier and can't be added again.",
+      ),
+    );
+  });
+
+  it("an unknown ID is not found", async () => {
+    await expect(upi.remove({ ...admin, id: "nope" })).rejects.toThrow(
+      NotFoundError,
+    );
+  });
+});
+
 describe("rate limit", () => {
   it("blocks every action before anything is saved", async () => {
     const { id } = await upi.add(valid);
