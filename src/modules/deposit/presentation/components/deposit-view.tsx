@@ -5,7 +5,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { UpiQr } from "@/components/upi-qr";
 import { Button } from "@/components/ui/button";
 import { paise, rateToDecimal } from "@/core/money";
-import { upiAppLink, UPI_APPS, upiPayUri } from "@/core/upi";
+import { upiPayUri } from "@/core/upi";
 import type { Deposit } from "../../application/ports";
 import { isExpired, payByFor } from "../../domain/expiry";
 import { CancelButton } from "./cancel-button";
@@ -101,9 +101,10 @@ function PayStep({ deposit: d }: Props) {
     <>
       <section className="flex flex-col items-center gap-4 rounded-lg border p-5">
         <UpiQr uri={uri} label={`UPI QR code to pay ${d.upiAccount.upiId}`} />
-        <div className="text-center">
+        {/* Amount first, then the QR. */}
+        <div className="order-first text-center">
           <p className="text-muted-foreground text-sm">Pay exactly</p>
-          <p className="text-3xl font-semibold">
+          <p className="text-4xl font-bold tracking-tight">
             <Money paise={d.inrPaise} />
           </p>
         </div>
@@ -121,19 +122,13 @@ function PayStep({ deposit: d }: Props) {
             </span>
           </Row>
         </dl>
-        {/* Phones only: opens the chosen UPI app with everything prefilled. */}
-        <nav aria-label="Pay with" className="w-full md:hidden">
-          <p className="text-muted-foreground mb-2 text-center text-sm">
-            Pay with
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            {UPI_APPS.map((app) => (
-              <Button key={app.name} asChild variant="outline" className="h-11">
-                <a href={upiAppLink(uri, app.scheme)}>{app.name}</a>
-              </Button>
-            ))}
-          </div>
-        </nav>
+        {/* No "open in app" buttons: UPI apps refuse link-started payments to offline merchant
+            IDs (tested 2026-12-26). Scan or typed entry works, so say how. */}
+        <p className="bg-muted w-full rounded-lg p-3 text-sm">
+          Scan this QR in any UPI app. On this phone? Take a screenshot, then in
+          your UPI app tap Scan and pick it from your gallery. Or copy the UPI
+          ID and pay the exact amount with the reference as the note.
+        </p>
         <p className="text-muted-foreground text-center text-xs">
           Pay within 30 minutes (by <DateTime value={payByFor(d.createdAt)} />
           ). You can submit the UTR until <DateTime value={d.expiresAt} />.

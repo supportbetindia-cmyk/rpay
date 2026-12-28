@@ -15,7 +15,7 @@ const FIELDS = {
 // C8: a removed ID stays removed; adding it again is refused.
 export const duplicateMessage = (removedAt: Date | null | undefined) =>
   removedAt
-    ? "This UPI ID was removed earlier and can't be added again."
+    ? "This UPI ID was removed earlier. Restore it from the Removed list."
     : "This UPI ID is already added. Switch it on instead.";
 
 export function makePrismaUpiRepo(): UpiAccountRepo {

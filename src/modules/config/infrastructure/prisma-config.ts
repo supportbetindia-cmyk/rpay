@@ -82,5 +82,14 @@ export function makePrismaConfig(client: PrismaClient) {
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       });
     },
+
+    /** Admin "Removed" list, newest removal first, so a removed ID can be restored (C8). */
+    listRemovedUpiAccounts() {
+      return client.upiAccount.findMany({
+        where: { removedAt: { not: null } },
+        select: { id: true, upiId: true, payeeName: true },
+        orderBy: [{ removedAt: "desc" }, { id: "asc" }],
+      });
+    },
   };
 }

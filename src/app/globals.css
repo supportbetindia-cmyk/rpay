@@ -123,6 +123,72 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* Wallet theme: the user app and sign-in screens wear this (AppShell and the auth layout add
+   .wallet). Calm grouped surfaces, one deep blue, follows the phone's light/dark setting.
+   Admin stays on :root. */
+.wallet {
+  color-scheme: light;
+  --radius: 0.875rem;
+  --background: oklch(0.97 0.003 265);
+  --foreground: oklch(0.2 0.01 265);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.01 265);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0.01 265);
+  --primary: oklch(0.45 0.16 262);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.92 0.005 265);
+  --secondary-foreground: oklch(0.2 0.01 265);
+  --muted: oklch(0.94 0.004 265);
+  --muted-foreground: oklch(0.5 0.01 265);
+  --accent: oklch(0.94 0.004 265);
+  --accent-foreground: oklch(0.2 0.01 265);
+  --destructive: oklch(0.58 0.22 27);
+  --success: oklch(0.56 0.14 150);
+  --warning: oklch(0.72 0.17 55);
+  --border: oklch(0.2 0.01 265 / 10%);
+  --input: oklch(0.2 0.01 265 / 14%);
+  --ring: oklch(0.45 0.16 262);
+}
+@media (prefers-color-scheme: dark) {
+  .wallet {
+    color-scheme: dark;
+    --background: oklch(0 0 0);
+    --foreground: oklch(0.97 0 0);
+    --card: oklch(0.21 0.004 265);
+    --card-foreground: oklch(0.97 0 0);
+    --popover: oklch(0.25 0.004 265);
+    --popover-foreground: oklch(0.97 0 0);
+    --primary: oklch(0.55 0.18 260);
+    --primary-foreground: oklch(1 0 0);
+    --secondary: oklch(0.27 0.005 265);
+    --secondary-foreground: oklch(0.97 0 0);
+    --muted: oklch(0.25 0.004 265);
+    --muted-foreground: oklch(0.7 0.01 265);
+    --accent: oklch(0.27 0.005 265);
+    --accent-foreground: oklch(0.97 0 0);
+    --destructive: oklch(0.68 0.2 25);
+    --success: oklch(0.72 0.17 150);
+    --warning: oklch(0.78 0.16 60);
+    --border: oklch(1 0 0 / 12%);
+    --input: oklch(1 0 0 / 16%);
+    --ring: oklch(0.62 0.17 258);
+  }
+}
+/* Pill buttons and large titles, like a phone wallet. */
+.wallet [data-slot="button"] {
+  border-radius: 9999px;
+}
+.wallet h1 {
+  font-size: 1.75rem;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.wallet ::selection {
+  background: color-mix(in oklch, var(--primary) 25%, transparent);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   removeUpiAccountAction,
+  renameUpiAccountAction,
   setUpiActiveAction,
   setUpiCapAction,
 } from "../actions";
@@ -15,20 +16,22 @@ import {
 type Props = {
   id: string;
   upiId: string;
+  payeeName: string;
   active: boolean;
   openOrders: number;
 };
 
 /**
- * Switch on/off, change the daily limit, and remove (only when off, C8). Switching off and
+ * Switch on/off, change the daily limit or payee name, and remove (only when off, C8). Switching off and
  * removing ask first.
  */
 export function UpiRowActions(p: Props) {
   const router = useRouter();
   const offRef = useRef<HTMLDialogElement>(null);
   const removeRef = useRef<HTMLDialogElement>(null);
-  const [editing, setEditing] = useState(false);
-  const [cap, setCap] = useState("");
+  // One inline form at a time: the daily limit or the payee name.
+  const [editing, setEditing] = useState<"cap" | "name" | null>(null);
+  const [value, setValue] = useState("");
   const [error, setError] = useState<ActionFailure | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -44,8 +47,8 @@ export function UpiRowActions(p: Props) {
     if (result.ok) {
       offRef.current?.close();
       removeRef.current?.close();
-      setEditing(false);
-      setCap("");
+      setEditing(null);
+      setValue("");
     } else {
       setError(result);
     }
@@ -63,18 +66,25 @@ export function UpiRowActions(p: Props) {
           className="flex flex-wrap items-end gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(() => setUpiCapAction({ id: p.id, dailyCap: cap }));
+            void run(() =>
+              editing === "cap"
+                ? setUpiCapAction({ id: p.id, dailyCap: value })
+                : renameUpiAccountAction({ id: p.id, payeeName: value }),
+            );
           }}
         >
           <div className="flex min-w-36 flex-1 flex-col gap-1.5">
-            <Label htmlFor={`cap-${p.id}`}>New daily limit (₹)</Label>
+            <Label htmlFor={`${editing}-${p.id}`}>
+              {editing === "cap" ? "New daily limit (₹)" : "Payee name"}
+            </Label>
             <Input
-              id={`cap-${p.id}`}
+              id={`${editing}-${p.id}`}
               className="h-10"
-              inputMode="decimal"
+              inputMode={editing === "cap" ? "decimal" : "text"}
               autoComplete="off"
-              value={cap}
-              onChange={(e) => setCap(e.target.value)}
+              maxLength={editing === "name" ? 50 : undefined}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
             />
           </div>
           <Button type="submit" className="h-10" disabled={pending}>
@@ -84,13 +94,13 @@ export function UpiRowActions(p: Props) {
             type="button"
             variant="ghost"
             className="h-10"
-            onClick={() => (setEditing(false), setError(null))}
+            onClick={() => (setEditing(null), setError(null))}
           >
             Cancel
           </Button>
         </form>
       ) : (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 [&>*]:min-w-28">
           {p.active ? (
             <Button
               variant="outline"
@@ -112,9 +122,20 @@ export function UpiRowActions(p: Props) {
           <Button
             variant="outline"
             className="h-10 flex-1"
-            onClick={() => (setError(null), setEditing(true))}
+            onClick={() => (setError(null), setValue(""), setEditing("cap"))}
           >
             Change limit
+          </Button>
+          <Button
+            variant="outline"
+            className="h-10 flex-1"
+            onClick={() => (
+              setError(null),
+              setValue(p.payeeName),
+              setEditing("name")
+            )}
+          >
+            Edit name
           </Button>
           {!p.active && (
             <Button

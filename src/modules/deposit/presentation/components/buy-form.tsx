@@ -100,7 +100,7 @@ export function BuyForm({ buyRate }: { buyRate: Rate }) {
               setAmount(e.target.value);
               setError(null);
             }}
-            className="h-12 pr-12 text-lg tabular-nums"
+            className="h-16 px-12 text-center text-3xl font-semibold tabular-nums md:text-3xl"
           />
           <span className="text-muted-foreground pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm">
             {unit === "RP" ? "RP" : "₹"}

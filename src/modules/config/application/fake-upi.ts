@@ -43,7 +43,7 @@ export class FakeUpi {
         if (existing.upiId === a.upiId)
           throw new ConflictError(
             existing.removedAt
-              ? "This UPI ID was removed earlier and can't be added again."
+              ? "This UPI ID was removed earlier. Restore it from the Removed list."
               : "This UPI ID is already added. Switch it on instead.",
           );
       const row = {

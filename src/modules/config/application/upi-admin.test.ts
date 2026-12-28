@@ -146,6 +146,44 @@ describe("setCap", () => {
   });
 });
 
+describe("rename", () => {
+  it("changes the payee name, trimmed, and logs before and after", async () => {
+    const { id } = await upi.add(valid);
+
+    const a = await upi.rename({ ...admin, id, payeeName: "  Vashu Sharma " });
+
+    expect(a.payeeName).toBe("Vashu Sharma");
+    expect(world.state.audits[1]).toMatchObject({
+      action: "upi.rename",
+      entityId: id,
+      before: { payeeName: "My Shop" },
+      after: { payeeName: "Vashu Sharma" },
+    });
+  });
+
+  it("writes nothing when the name is unchanged", async () => {
+    const { id } = await upi.add(valid);
+    await upi.rename({ ...admin, id, payeeName: "My Shop " });
+    expect(world.state.audits).toHaveLength(1);
+  });
+
+  it("refuses a name under 2 or over 50 characters, saving nothing", async () => {
+    const { id } = await upi.add(valid);
+    for (const payeeName of ["A", "x".repeat(51)])
+      await expect(upi.rename({ ...admin, id, payeeName })).rejects.toThrow(
+        new ValidationError("Payee name must be 2–50 characters"),
+      );
+    expect(world.state.accounts.get(id)?.payeeName).toBe("My Shop");
+    expect(world.state.audits).toHaveLength(1);
+  });
+
+  it("refuses an unknown ID", async () => {
+    await expect(
+      upi.rename({ ...admin, id: "nope", payeeName: "Vashu Sharma" }),
+    ).rejects.toThrow(NotFoundError);
+  });
+});
+
 describe("remove (C8)", () => {
   async function offId() {
     const { id } = await upi.add(valid);
@@ -184,7 +222,7 @@ describe("remove (C8)", () => {
     ).toHaveLength(1);
   });
 
-  it("a removed ID can't be switched on, re-limited or added again", async () => {
+  it("a removed ID can't be switched on, re-limited, renamed or added again", async () => {
     const id = await offId();
     await upi.remove({ ...admin, id });
 
@@ -194,15 +232,64 @@ describe("remove (C8)", () => {
     await expect(
       upi.setCap({ ...admin, id, dailyCapPaise: 2_000_000n }),
     ).rejects.toThrow(new ValidationError("This UPI ID was removed"));
+    await expect(
+      upi.rename({ ...admin, id, payeeName: "Vashu Sharma" }),
+    ).rejects.toThrow(new ValidationError("This UPI ID was removed"));
     await expect(upi.add(valid)).rejects.toThrow(
       new ConflictError(
-        "This UPI ID was removed earlier and can't be added again.",
+        "This UPI ID was removed earlier. Restore it from the Removed list.",
       ),
     );
   });
 
   it("an unknown ID is not found", async () => {
     await expect(upi.remove({ ...admin, id: "nope" })).rejects.toThrow(
+      NotFoundError,
+    );
+  });
+});
+
+describe("restore", () => {
+  async function removedId() {
+    const { id } = await upi.add(valid);
+    await upi.setActive({ ...admin, id, active: false });
+    await upi.remove({ ...admin, id });
+    return id;
+  }
+
+  it("brings a removed ID back switched off, with one audit entry", async () => {
+    const id = await removedId();
+
+    const a = await upi.restore({ ...admin, id });
+
+    expect(a.removedAt).toBeNull();
+    expect(a.active).toBe(false);
+    expect(world.state.audits.at(-1)).toMatchObject({
+      action: "upi.restore",
+      entityId: id,
+      before: { removed: true },
+      after: { removed: false },
+    });
+  });
+
+  it("a restored ID can be renamed and switched on again", async () => {
+    const id = await removedId();
+    await upi.restore({ ...admin, id });
+
+    await upi.rename({ ...admin, id, payeeName: "Vashu Sharma" });
+    const a = await upi.setActive({ ...admin, id, active: true });
+
+    expect(a).toMatchObject({ payeeName: "Vashu Sharma", active: true });
+  });
+
+  it("restoring an ID that isn't removed changes and logs nothing", async () => {
+    const { id } = await upi.add(valid);
+    await upi.restore({ ...admin, id });
+    expect(world.state.audits).toHaveLength(1);
+  });
+
+  it("refuses an unknown ID", async () => {
+    await expect(upi.restore({ ...admin, id: "nope" })).rejects.toThrow(
       NotFoundError,
     );
   });
@@ -222,6 +309,12 @@ describe("rate limit", () => {
     await expect(
       upi.setCap({ ...admin, id, dailyCapPaise: 2_000_000n }),
     ).rejects.toThrow(RateLimitedError);
+    await expect(
+      upi.rename({ ...admin, id, payeeName: "Vashu Sharma" }),
+    ).rejects.toThrow(RateLimitedError);
+    await expect(upi.restore({ ...admin, id })).rejects.toThrow(
+      RateLimitedError,
+    );
 
     expect(world.state.accounts.size).toBe(1);
     expect(world.state.accounts.get(id)?.active).toBe(true);

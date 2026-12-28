@@ -7,6 +7,7 @@ import { requireRecentRole } from "@/modules/auth";
 import { settingsAdmin, upiAdmin } from "../composition";
 import {
   addUpiSchema,
+  renameUpiSchema,
   setPauseSchema,
   setRateSchema,
   setUpiActiveSchema,
@@ -56,11 +57,34 @@ export const setUpiCapAction = runAction(
   },
 );
 
+export const renameUpiAccountAction = runAction(
+  renameUpiSchema,
+  async ({ id, payeeName }) => {
+    const admin = await requireRecentRole("ADMIN");
+    await upiAdmin.rename({
+      actorId: admin.id,
+      ...(await requestMeta()),
+      id,
+      payeeName,
+    });
+    return {};
+  },
+);
+
 export const removeUpiAccountAction = runAction(upiIdSchema, async ({ id }) => {
   const admin = await requireRecentRole("ADMIN");
   await upiAdmin.remove({ actorId: admin.id, ...(await requestMeta()), id });
   return {};
 });
+
+export const restoreUpiAccountAction = runAction(
+  upiIdSchema,
+  async ({ id }) => {
+    const admin = await requireRecentRole("ADMIN");
+    await upiAdmin.restore({ actorId: admin.id, ...(await requestMeta()), id });
+    return {};
+  },
+);
 
 // Rates and the pause switches: ADMIN+ with a recent sign-in (admin spec P2, P9).
 

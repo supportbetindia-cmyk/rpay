@@ -18,7 +18,8 @@ const deps = {
   } satisfies RateLimiter,
 };
 const upi = makeUpiAdmin(deps);
-const { listUpiAccounts, listActiveUpiAccounts } = makePrismaConfig(testDb);
+const { listUpiAccounts, listActiveUpiAccounts, listRemovedUpiAccounts } =
+  makePrismaConfig(testDb);
 
 let admin: { actorId: string; ip: string; userAgent: string };
 const valid = () => ({
@@ -120,7 +121,7 @@ describe("admin UPI actions on Postgres", () => {
     // Re-adding it is refused with its own message.
     await expect(upi.add(valid())).rejects.toThrow(
       new ConflictError(
-        "This UPI ID was removed earlier and can't be added again.",
+        "This UPI ID was removed earlier. Restore it from the Removed list.",
       ),
     );
     // Below the app: CHECK upi_account_removed_is_off.
@@ -130,6 +131,27 @@ describe("admin UPI actions on Postgres", () => {
         data: { active: true },
       }),
     ).rejects.toThrow(/upi_account_removed_is_off/);
+  });
+
+  it("restore brings a removed ID back to the admin list, off, and it can be switched on", async () => {
+    const a = await upi.add(valid());
+    await upi.setActive({ ...admin, id: a.id, active: false });
+    await upi.remove({ ...admin, id: a.id });
+    expect((await listRemovedUpiAccounts()).map((r) => r.id)).toEqual([a.id]);
+
+    await upi.restore({ ...admin, id: a.id });
+
+    expect(await listRemovedUpiAccounts()).toEqual([]);
+    expect((await listUpiAccounts()).map((r) => [r.id, r.active])).toEqual([
+      [a.id, false],
+    ]);
+    await upi.setActive({ ...admin, id: a.id, active: true });
+    expect((await listActiveUpiAccounts()).map((r) => r.id)).toEqual([a.id]);
+    expect(
+      await testDb.auditLog.count({
+        where: { entityId: a.id, action: "upi.restore" },
+      }),
+    ).toBe(1);
   });
 
   it("listUpiAccounts returns IDs that are on and off, oldest first", async () => {

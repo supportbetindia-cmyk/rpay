@@ -23,6 +23,8 @@ test("an old session must sign in again before a sensitive action, then lands ba
   await ageSessions(email, 40);
 
   await page.goto("/admin/upi");
+  // The form opens from the "Add UPI ID" button (a native <details>).
+  await page.locator("summary", { hasText: "Add UPI ID" }).click();
   await page.getByLabel("UPI ID", { exact: true }).fill(upiId);
   await page.getByLabel("Payee name").fill("E2E Reauth");
   await page.getByLabel("Daily limit (₹)").fill("100");
@@ -44,7 +46,8 @@ test("an old session must sign in again before a sensitive action, then lands ba
   await enterCode(page, await readOtp(email));
   await expect(page).toHaveURL(/\/admin\/upi$/);
 
-  // Fresh session: the same action now works. Switch the ID off so no buy lands on it.
+  // Fresh session: the same action now works (the form is still open). Switch the ID off
+  // so no buy lands on it.
   await page.getByLabel("UPI ID", { exact: true }).fill(upiId);
   await page.getByLabel("Payee name").fill("E2E Reauth");
   await page.getByLabel("Daily limit (₹)").fill("100");

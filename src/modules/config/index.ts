@@ -8,6 +8,7 @@ export const {
   isPaused,
   listActiveUpiAccounts,
   listRateHistory,
+  listRemovedUpiAccounts,
   listUpiAccounts,
 } = makePrismaConfig(db);
 export type { CurrentRate, UpiAccount } from "./infrastructure/prisma-config";
@@ -15,4 +16,5 @@ export type { CurrentRate, UpiAccount } from "./infrastructure/prisma-config";
 export { AddUpiForm } from "./presentation/components/add-upi-form";
 export { PauseSwitch } from "./presentation/components/pause-switch";
 export { RateForm } from "./presentation/components/rate-form";
+export { RestoreUpiButton } from "./presentation/components/restore-upi-button";
 export { UpiAccountList } from "./presentation/components/upi-account-list";

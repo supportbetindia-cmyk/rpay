@@ -22,6 +22,13 @@ function checkCap(cap: bigint): void {
     );
 }
 
+function checkPayeeName(raw: string): string {
+  const name = raw.trim();
+  if (name.length < 2 || name.length > 50)
+    throw new ValidationError("Payee name must be 2–50 characters");
+  return name;
+}
+
 type Deps = {
   uow: UnitOfWork;
   repo: UpiAccountRepo;
@@ -64,9 +71,7 @@ export function makeUpiAdmin({ uow, repo, audit, limiter }: Deps) {
       const upiId = normalizeUpiId(input.upiId);
       if (!isUpiId(upiId))
         throw new ValidationError("Enter a UPI ID like name@bank");
-      const payeeName = input.payeeName.trim();
-      if (payeeName.length < 2 || payeeName.length > 50)
-        throw new ValidationError("Payee name must be 2–50 characters");
+      const payeeName = checkPayeeName(input.payeeName);
       checkCap(input.dailyCapPaise);
       await guard(input.actorId);
 
@@ -131,6 +136,29 @@ export function makeUpiAdmin({ uow, repo, audit, limiter }: Deps) {
       });
     },
 
+    /** The payee name shown in payment links and on the buy screen; UPI apps show the bank's name. */
+    async rename(
+      input: Admin & { id: string; payeeName: string },
+    ): Promise<UpiAccountRecord> {
+      const payeeName = checkPayeeName(input.payeeName);
+      await guard(input.actorId);
+      return uow.run(async (tx) => {
+        const a = await found(repo, tx, input.id);
+        if (a.removedAt) throw new ValidationError(REMOVED);
+        if (a.payeeName === payeeName) return a;
+        const updated = await repo.update(tx, a.id, { payeeName });
+        await log(
+          tx,
+          input,
+          "upi.rename",
+          a.id,
+          { payeeName: a.payeeName },
+          { payeeName },
+        );
+        return updated;
+      });
+    },
+
     /**
      * C8: hides an ID for good. Only an ID that's already off, so stopping buys stays a
      * separate, deliberate step. Open orders on it carry on, as with switching off.
@@ -150,6 +178,28 @@ export function makeUpiAdmin({ uow, repo, audit, limiter }: Deps) {
           a.id,
           { removed: false },
           { removed: true },
+        );
+        return updated;
+      });
+    },
+
+    /**
+     * C8 (changed 2026-12-26): undoes a remove. The ID comes back switched off, so taking
+     * buys again stays a separate, deliberate Switch on.
+     */
+    async restore(input: Admin & { id: string }): Promise<UpiAccountRecord> {
+      await guard(input.actorId);
+      return uow.run(async (tx) => {
+        const a = await found(repo, tx, input.id);
+        if (!a.removedAt) return a; // not removed: nothing to change or log
+        const updated = await repo.update(tx, a.id, { removedAt: null });
+        await log(
+          tx,
+          input,
+          "upi.restore",
+          a.id,
+          { removed: true },
+          { removed: false },
         );
         return updated;
       });

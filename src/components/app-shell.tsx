@@ -31,7 +31,8 @@ export function AppShell({
   );
 
   return (
-    <div className="flex flex-1">
+    // .wallet switches this subtree to the wallet tokens in globals.css (admin keeps :root).
+    <div className="wallet bg-background text-foreground flex flex-1">
       {/* Desktop: left rail */}
       <aside className="hidden w-56 shrink-0 border-r bg-card md:flex md:flex-col">
         <div className="px-5 py-5 text-lg font-semibold tracking-tight">RPay</div>
@@ -68,8 +69,8 @@ export function AppShell({
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Mobile: top bar with the bell (the bottom tabs are full) */}
-        <header className="flex h-12 items-center justify-between border-b bg-card px-4 md:hidden">
-          <span className="font-semibold tracking-tight">RPay</span>
+        <header className="bg-background sticky top-0 z-10 flex h-14 items-center justify-between px-4 md:hidden">
+          <span className="text-lg font-semibold tracking-tight">RPay</span>
           <Link
             href="/notifications"
             aria-label={bellLabel}
@@ -95,7 +96,7 @@ export function AppShell({
             href={href}
             aria-current={isActive(href) ? "page" : undefined}
             className={cn(
-              "flex flex-col items-center gap-1 py-2 text-[11px] text-muted-foreground",
+              "flex flex-col items-center gap-1 pt-2 pb-2.5 text-[11px] text-muted-foreground transition-colors duration-150",
               isActive(href) && "font-medium text-primary",
             )}
           >

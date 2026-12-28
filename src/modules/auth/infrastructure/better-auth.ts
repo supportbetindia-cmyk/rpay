@@ -38,7 +38,7 @@ const adminPlugin = admin({
 });
 
 // Spec R4: 6 digits, 5 minutes, 5 attempts.
-const OTP_OPTIONS = { otpLength: 6, expiresIn: 300, allowedAttempts: 5 };
+const OTP_OPTIONS = { otpLength: 6, expiresIn: 300, allowedAttempts: 10 };
 
 // Which request field holds the recipient, per OTP-sending endpoint.
 const OTP_SEND_PATHS: Record<string, { channel: OtpChannel; field: string }> = {

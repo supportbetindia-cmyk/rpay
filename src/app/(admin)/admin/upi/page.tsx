@@ -1,6 +1,12 @@
 import { Money } from "@/components/money";
 import { hasRole, isRole, requireRole } from "@/modules/auth";
-import { AddUpiForm, listUpiAccounts, UpiAccountList } from "@/modules/config";
+import {
+  AddUpiForm,
+  listRemovedUpiAccounts,
+  listUpiAccounts,
+  RestoreUpiButton,
+  UpiAccountList,
+} from "@/modules/config";
 import { upiStats } from "@/modules/deposit";
 
 // Reads the signed-in user's data on every request; there's no static version to show first.
@@ -11,8 +17,9 @@ export default async function AdminUpiPage() {
   const role = admin.role ?? "USER";
   const canManage = isRole(role) && hasRole(role, "ADMIN");
   // Config owns the UPI IDs; deposit owns the orders. The page joins them.
-  const [accounts, stats] = await Promise.all([
+  const [accounts, removed, stats] = await Promise.all([
     listUpiAccounts(),
+    listRemovedUpiAccounts(),
     upiStats(new Date()),
   ]);
   const items = accounts.map((a) => ({
@@ -86,6 +93,25 @@ export default async function AdminUpiPage() {
             </Section>
           )}
         </>
+      )}
+
+      {removed.length > 0 && (
+        <Section title="Removed" count={removed.length}>
+          <ul className="divide-y rounded-lg border">
+            {removed.map((a) => (
+              <li
+                key={a.id}
+                className="flex items-center justify-between gap-3 p-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium break-all">{a.upiId}</p>
+                  <p className="text-muted-foreground text-xs">{a.payeeName}</p>
+                </div>
+                {canManage && <RestoreUpiButton id={a.id} />}
+              </li>
+            ))}
+          </ul>
+        </Section>
       )}
     </div>
   );

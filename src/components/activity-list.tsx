@@ -19,7 +19,7 @@ const ROW = "flex items-center justify-between gap-3 px-4 py-3";
 /** Buys and sells in one list, newest first (Home, History, admin user page). */
 export function ActivityList({ items }: { items: Activity[] }) {
   return (
-    <ul className="divide-y rounded-lg border">
+    <ul className="bg-card divide-y rounded-lg border">
       {items.map((a) => {
         const body = (
           <>

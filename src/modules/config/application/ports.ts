@@ -7,7 +7,7 @@ export type UpiAccountRecord = {
   payeeName: string;
   dailyCapPaise: bigint;
   active: boolean;
-  /** Set once removed: hidden, never used again (C8). */
+  /** Set while removed: hidden and never picked (C8); Restore clears it. */
   removedAt: Date | null;
 };
 
@@ -21,7 +21,12 @@ export interface UpiAccountRepo {
   update(
     tx: Tx,
     id: string,
-    set: { active?: boolean; dailyCapPaise?: bigint; removedAt?: Date },
+    set: {
+      active?: boolean;
+      dailyCapPaise?: bigint;
+      payeeName?: string;
+      removedAt?: Date | null;
+    },
   ): Promise<UpiAccountRecord>;
 }
 

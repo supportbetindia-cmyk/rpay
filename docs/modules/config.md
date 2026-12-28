@@ -11,13 +11,14 @@ Status: **COMPLETE 2026-12-23** (approved 2026-12-22, with all three decisions i
 - Adds a UPI ID: validates it, refuses duplicates, starts it **on**.
 - Turns a UPI ID on or off.
 - Changes a UPI ID's daily limit.
-- Removes a UPI ID that's off (added 2026-12-24, rule C8).
+- Removes a UPI ID that's off, and restores a removed one (added 2026-12-24 / 2026-12-26, rule C8).
+- Changes a UPI ID's payee name (added 2026-12-26, rule C9).
 - Shows a preview QR for each UPI ID (no amount prefilled).
 - Writes one `audit_log` row per change, in the same transaction.
 
 **Does not:**
 - Edit a UPI ID or payee name after creation. Old orders point at the account row, so editing it would rewrite which UPI ID those buyers were told to pay (deposit rule D2). To change it, add the new ID and switch the old one off.
-- Delete UPI rows. Orders reference them forever, so "remove" only marks the row (`removedAt`) and hides it (C8).
+- Delete UPI rows. Orders reference them forever, so "remove" only marks the row (`removedAt`) and hides it; "restore" clears the mark (C8).
 - Upload QR images (Q9: QR codes are always generated from the ID).
 - Edit rates, or pause buying with a switch. Phase 6. (Switching every UPI ID off already stops new buy orders: "Buying is unavailable right now".)
 
@@ -28,6 +29,7 @@ Status: **COMPLETE 2026-12-23** (approved 2026-12-22, with all three decisions i
 | `addUpiAccount` | ADMIN+ | Validates the ID, name and limit; inserts with `active = true`; audit `upi.add` | not a valid UPI ID; name not 2–50 characters; limit outside ₹100–₹1,00,00,000; ID already exists (even if off) → "This UPI ID is already added. Switch it on instead."; rate limit |
 | `setUpiAccountActive` | ADMIN+ | Sets `active`; audit `upi.enable` / `upi.disable` with before/after | not found; already in that state (no-op, no audit row) |
 | `setUpiAccountCap` | ADMIN+ | Sets `dailyCapPaise`; audit `upi.cap` with before/after | limit out of range; not found |
+| `renameUpiAccount` | ADMIN+ | Sets `payeeName` (trimmed); audit `upi.rename` with before/after; same name is a no-op | name not 2–50 characters; removed; not found |
 
 **Switching off doesn't touch open orders.** A buyer who was already shown that UPI ID can still pay and submit the UTR, so the admin must keep checking that account's statement until those orders close. The list shows the count of open orders per UPI ID, and the "Switch off" confirm dialog says how many there are.
 
@@ -69,7 +71,7 @@ export interface UpiAccountRepo {
   update(tx, id, set: { active?: boolean; dailyCapPaise?: bigint }): Promise<UpiAccount>;
 }
 // upi-admin.ts
-makeUpiAdmin({ uow, repo, audit, limiter }) → { add, setActive, setCap }   // each (input, actorId, meta)
+makeUpiAdmin({ uow, repo, audit, limiter }) → { add, setActive, setCap, rename, remove, restore }   // each (input, actorId, meta)
 ```
 Each change reads the row, writes the new value and the audit row (before → after) in one `uow.run`. Two admins editing the same row at once is last-write-wins, and both changes appear in the audit log. That's fine for settings (there's no money in the row).
 
@@ -86,7 +88,8 @@ The UPI ID is stored trimmed and **lowercase** (`normalizeUpiId` in `src/core/up
 | C5 | Each change writes one audit row with actor, before, after, IP and user agent, in the same transaction. | use case |
 | C6 | Switching off affects only new orders; open orders keep their UPI ID. | createDeposit already picks only active accounts; nothing touches existing orders |
 | C7 | Rate limit: 30 changes per minute per admin. | `RateLimiter` |
-| C8 | Remove (added 2026-12-24): only an ID that's off; hidden from the list and never picked again; can't be switched on, re-limited or added again; open orders on it carry on. ADMIN+, recent sign-in, audit `upi.remove`. | use case + CHECK `upi_account_removed_is_off` + `listUpiAccounts` filter |
+| C8 | Remove (added 2026-12-24): only an ID that's off; hidden from the list and never picked; can't be switched on, re-limited, renamed or added again while removed; open orders on it carry on. Restore (changed 2026-12-26, owner's decision): brings it back switched off, audit `upi.restore`. Both ADMIN+, recent sign-in, audit `upi.remove` / `upi.restore`. | use case + CHECK `upi_account_removed_is_off` + `listUpiAccounts` filter |
+| C9 | Rename payee (added 2026-12-26): ADMIN+, recent sign-in, 2–50 characters, audit `upi.rename`; refused once removed. Only a label in the payment link: UPI apps show the bank-registered name. | use case `rename` |
 
 ## 6. Test cases
 

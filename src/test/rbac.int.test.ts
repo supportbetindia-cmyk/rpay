@@ -44,10 +44,20 @@ const ADMIN_ACTIONS: Record<
     recent: true,
     input: { id: "x" },
   },
+  restoreUpiAccountAction: {
+    min: "ADMIN",
+    recent: true,
+    input: { id: "x" },
+  },
   setUpiCapAction: {
     min: "ADMIN",
     recent: true,
     input: { id: "x", dailyCap: "100" },
+  },
+  renameUpiAccountAction: {
+    min: "ADMIN",
+    recent: true,
+    input: { id: "x", payeeName: "Vashu Sharma" },
   },
   setRateAction: {
     min: "ADMIN",

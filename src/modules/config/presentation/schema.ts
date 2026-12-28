@@ -9,13 +9,15 @@ const rupees = z
   .min(1, "Enter a daily limit")
   .max(15, "That amount is too large");
 
+const payeeName = z
+  .string()
+  .trim()
+  .min(2, "At least 2 characters")
+  .max(50, "At most 50 characters");
+
 export const addUpiSchema = z.object({
   upiId: z.string().trim().min(1, "Enter a UPI ID").max(320),
-  payeeName: z
-    .string()
-    .trim()
-    .min(2, "At least 2 characters")
-    .max(50, "At most 50 characters"),
+  payeeName,
   dailyCap: rupees,
 });
 
@@ -24,6 +26,8 @@ export const upiIdSchema = z.object({ id });
 export const setUpiActiveSchema = z.object({ id, active: z.boolean() });
 
 export const setUpiCapSchema = z.object({ id, dailyCap: rupees });
+
+export const renameUpiSchema = z.object({ id, payeeName });
 
 // Rates arrive as text and become exact bigints on the server (rateFromDecimal), never floats.
 const rateText = z

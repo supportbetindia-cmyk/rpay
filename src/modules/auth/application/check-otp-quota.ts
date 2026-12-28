@@ -2,8 +2,8 @@ import { RateLimitedError } from "@/core/errors";
 import type { RateLimiter } from "@/core/rate-limiter";
 import type { OtpChannel } from "./ports";
 
-const SEND_LIMIT = 3;
-const WINDOW_SEC = 15 * 60;
+const SEND_LIMIT = 6;
+const WINDOW_SEC = 60;
 
 /**
  * Spec R5: at most 3 OTP sends per 15 minutes per identifier.

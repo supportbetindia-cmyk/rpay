@@ -65,6 +65,7 @@ export function UpiAccountList({
             <UpiRowActions
               id={a.id}
               upiId={a.upiId}
+              payeeName={a.payeeName}
               active={a.active}
               openOrders={a.openOrders}
             />

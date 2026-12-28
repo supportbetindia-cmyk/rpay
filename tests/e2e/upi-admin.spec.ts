@@ -103,7 +103,7 @@ test("admin adds a UPI ID, previews its QR, changes the limit and switches it of
   await admin.getByRole("button", { name: "Add UPI ID" }).click();
   await expect(
     admin.getByText(
-      "This UPI ID was removed earlier and can't be added again.",
+      "This UPI ID was removed earlier. Restore it from the Removed list.",
     ),
   ).toBeVisible();
 
