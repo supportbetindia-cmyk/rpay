@@ -24,17 +24,33 @@ describe("parseEnv", () => {
 
   it("rejects any payment mode other than simulated", async () => {
     const { parseEnv } = await import("./env");
-    expect(() => parseEnv({ ...valid, PAYMENT_MODE: "live" })).toThrow(/PAYMENT_MODE/);
+    expect(() => parseEnv({ ...valid, PAYMENT_MODE: "live" })).toThrow(
+      /PAYMENT_MODE/,
+    );
   });
 
   it("rejects an encryption key that is not 32 bytes", async () => {
     const { parseEnv } = await import("./env");
     const short = Buffer.alloc(16).toString("base64");
-    expect(() => parseEnv({ ...valid, FIELD_ENCRYPTION_KEY: short })).toThrow(/FIELD_ENCRYPTION_KEY/);
+    expect(() => parseEnv({ ...valid, FIELD_ENCRYPTION_KEY: short })).toThrow(
+      /FIELD_ENCRYPTION_KEY/,
+    );
   });
 
   it("requires provider keys in production", async () => {
     const { parseEnv } = await import("./env");
-    expect(() => parseEnv({ ...valid, NODE_ENV: "production" })).toThrow(/RESEND_API_KEY/);
+    expect(() => parseEnv({ ...valid, NODE_ENV: "production" })).toThrow(
+      /RESEND_API_KEY/,
+    );
+  });
+
+  it("starts in production without the MSG91 keys (email-only)", async () => {
+    const { parseEnv } = await import("./env");
+    const env = parseEnv({
+      ...valid,
+      NODE_ENV: "production",
+      RESEND_API_KEY: "re_x",
+    });
+    expect(env.MSG91_AUTH_KEY).toBeUndefined();
   });
 });

@@ -7,6 +7,7 @@ const BY_CODE = new Map(
     BANNED_USER: "This account is suspended. Contact support.",
     PHONE_NUMBER_EXIST: "This number is already linked to another account.",
     INVALID_PHONE_NUMBER: "Enter a valid 10-digit mobile number",
+    SMS_UNAVAILABLE: "Mobile sign-in isn't available yet. Please use email.",
   }),
 );
 

@@ -49,4 +49,11 @@ describe("makeOtpSenders", () => {
     vi.stubEnv("NODE_ENV", "production");
     expect(() => makeOtpSenders(base, redis)).toThrow(/production/);
   });
+
+  it("turns sms off in production when MSG91 keys are missing", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const senders = makeOtpSenders({ ...base, resendApiKey: "re_test" }, redis);
+    expect(senders.email).toBeInstanceOf(ResendSender);
+    expect(senders.sms).toBeNull();
+  });
 });

@@ -13,7 +13,8 @@ import { env } from "@/env";
 import { db } from "@/lib/db";
 import { redis } from "@/lib/redis";
 import type { makeCheckOtpQuota } from "../application/check-otp-quota";
-import type { OtpChannel, OtpSender } from "../application/ports";
+import type { OtpChannel } from "../application/ports";
+import type { OtpSenders } from "./otp-senders";
 import type { Role } from "@/core/roles";
 import { normalizeIndianMobile } from "../domain/phone";
 import { makeRedisSecondaryStorage } from "./redis-secondary-storage";
@@ -64,7 +65,7 @@ export function makeAuth({
   senders,
   checkOtpQuota,
 }: {
-  senders: Record<OtpChannel, OtpSender>;
+  senders: OtpSenders;
   checkOtpQuota: CheckOtpQuota;
 }) {
   return betterAuth({
@@ -116,6 +117,13 @@ export function makeAuth({
           }
         }
 
+        if (ctx.path === "/phone-number/send-otp" && !senders.sms) {
+          throw new APIError("BAD_REQUEST", {
+            message: "Mobile sign-in isn't available yet. Please use email.",
+            code: "SMS_UNAVAILABLE",
+          });
+        }
+
         const target = OTP_SEND_PATHS[ctx.path];
         const to = target && readString(ctx.body, target.field);
         if (!target || !to) return;
@@ -144,7 +152,11 @@ export function makeAuth({
         ...OTP_OPTIONS,
         // Only the normalized "+91XXXXXXXXXX" form, so one phone = one rate-limit counter.
         phoneNumberValidator: (phone) => normalizeIndianMobile(phone) === phone,
-        sendOTP: ({ phoneNumber, code }) => senders.sms.send(phoneNumber, code),
+        sendOTP: ({ phoneNumber, code }) => {
+          // The before hook already refused the request when sms is off.
+          if (!senders.sms) throw new Error("SMS is not configured");
+          return senders.sms.send(phoneNumber, code);
+        },
       }),
       adminPlugin, // still needed: it owns the banned columns and refuses sign-in for banned users
       nextCookies(), // must stay last

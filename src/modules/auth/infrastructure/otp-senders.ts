@@ -1,9 +1,11 @@
 import type Redis from "ioredis";
 import { Resend } from "resend";
-import type { OtpChannel, OtpSender } from "../application/ports";
+import type { OtpSender } from "../application/ports";
 import { ConsoleSender } from "./console-sender";
 import { Msg91Sender } from "./msg91-sender";
 import { ResendSender } from "./resend-sender";
+
+export type OtpSenders = { email: OtpSender; sms: OtpSender | null };
 
 type SenderConfig = {
   resendApiKey?: string;
@@ -14,12 +16,10 @@ type SenderConfig = {
 
 /**
  * Picks a real provider per channel when its keys are set, otherwise the console sender.
- * In production env.ts requires the keys, and ConsoleSender refuses to start anyway.
+ * In production env.ts requires the Resend key, and ConsoleSender refuses to start anyway.
+ * sms is null in production without MSG91 keys: mobile codes are refused until they're added.
  */
-export function makeOtpSenders(
-  config: SenderConfig,
-  redis: Redis,
-): Record<OtpChannel, OtpSender> {
+export function makeOtpSenders(config: SenderConfig, redis: Redis): OtpSenders {
   const email = config.resendApiKey
     ? new ResendSender(new Resend(config.resendApiKey), config.emailFrom)
     : new ConsoleSender(redis);
@@ -30,7 +30,9 @@ export function makeOtpSenders(
           authKey: config.msg91AuthKey,
           templateId: config.msg91TemplateId,
         })
-      : new ConsoleSender(redis);
+      : process.env.NODE_ENV === "production"
+        ? null
+        : new ConsoleSender(redis);
 
   return { email, sms };
 }

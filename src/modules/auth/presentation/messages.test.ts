@@ -24,6 +24,7 @@ describe("authErrorMessage", () => {
     ["TOO_MANY_ATTEMPTS", /Too many wrong tries/],
     ["BANNED_USER", /suspended/],
     ["PHONE_NUMBER_EXIST", /already linked/],
+    ["SMS_UNAVAILABLE", /Please use email/],
   ])("maps %s", (code, text) => {
     expect(authErrorMessage({ status: 400, code })).toMatch(text);
   });
